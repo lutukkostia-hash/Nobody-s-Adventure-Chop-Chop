@@ -1,5 +1,5 @@
 // Работа без интернета. Страницу берём из сети, чтобы обновления приходили сразу, а без связи — из запаса.
-const NAME = "peach-lumberjack-8";
+const NAME = "peach-lumberjack-9";
 const FILES = ["./", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable.png"];
 
 self.addEventListener("install", e => {
