@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Персиковый лесоруб</title>
+<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 9 редкостей, улучшение дерева, авторубка с фильтром, прорывы и бои.">
+<style>
+:root{--bg:#17231f;--panel:#22332c;--cell:#2e4239;--line:#4a6156;--text:#fdf6e3;--dim:#b5c7bb;--main:#ff9a62;--ink:#33160a}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:15px/1.35 system-ui,sans-serif}
+button{font:700 14px/1.2 system-ui,sans-serif;border:0;border-radius:12px;padding:11px 8px;background:var(--cell);color:var(--text);cursor:pointer}
+button.main{background:var(--main);color:var(--ink)}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid #fff}
+#app{display:flex;flex-direction:column;height:100%;height:100dvh;max-width:520px;margin:0 auto}
+</style>
+</head>
+<body>
+<div id="app">
+  <style>
+  header{padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:8px}
+  .res{font-size:14px;margin-top:4px}
+  #xpbar{height:7px;border-radius:4px;background:var(--cell);margin-top:6px;overflow:hidden}
+  #xpfill{height:100%;background:#8fd46a;width:0}
+  #powerBtn{padding:5px 10px}
+  #scene{position:relative;flex:1;min-height:170px}
+  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  </style>
+  <header>
+    <div class="top"><span id="who"></span><button id="powerBtn"></button></div>
+    <div id="xpbar"><div id="xpfill"></div></div>
+    <div class="top res"><span id="rPeach"></span><span id="rStone"></span><span id="rWater"></span></div>
+  </header>
+  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas></div>
+  <style>
+  #panel{background:var(--panel);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+  #slots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+  .slot{position:relative;padding:5px 0 3px;border:2px solid var(--line);border-radius:10px;font-size:11px;font-weight:600}
+  .slot i{display:block;font-style:normal;font-size:23px;line-height:1.2}
+  .slot.no i{opacity:.3;filter:grayscale(1)}
+  #hint{min-height:20px;text-align:center;font-size:13px;color:var(--dim);margin:6px 0}
+  #acts{display:grid;grid-template-columns:1fr 1fr 1.5fr;grid-template-rows:auto auto;gap:6px}
+  #chop{grid-column:3;grid-row:1/3;font-size:19px}
+  </style>
+  <div id="panel">
+    <div id="slots"></div>
+    <div id="hint"></div>
+    <div id="acts">
+      <button id="auto"></button><button id="filter">⚙️ Фильтр</button>
+      <button id="chop" class="main"></button>
+      <button id="tree"></button><button id="fight"></button>
+    </div>
+  </div>
+</div>
+<style>
+#dlg{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:14px;z-index:2}
+#card{background:var(--panel);border-radius:18px;padding:14px;width:100%;max-width:370px;max-height:92vh;overflow-y:auto}
+#card h2{font-size:18px;margin-bottom:6px}
+#card p{font-size:13px;color:var(--dim);margin:4px 0}
+.row{display:flex;gap:8px;margin-top:12px}.row button{flex:1}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.it{background:var(--cell);border-radius:12px;padding:8px;border-top:5px solid var(--line);font-size:13px}
+.it b{display:block}.up{color:#8fe07a}.down{color:#ff8f85}
+.at{color:#ffd98a}
+.delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.chips button{padding:8px 10px;font-size:13px;border:2px solid transparent}.chips .on{border-color:var(--main);background:#54402f}
+</style>
+<div id="dlg"><div id="card" role="dialog" aria-modal="true"></div></div>
+<script>
+"use strict";
+/* ===== ДАННЫЕ ===== */
+// слот: [id, значок, название, доли атаки / здоровья / защиты / ловкости]
+const SLOTS=[
+ ["axe","🪓","Топор",3,.5,0,.5],["hat","🎩","Шляпа",.5,1.2,1,.5],["coat","🧥","Куртка",0,2,1.5,0],
+ ["pants","👖","Штаны",0,1.5,1.2,.5],["boots","🥾","Сапоги",.3,.8,.7,2],["gloves","🧤","Перчатки",1.5,.5,.5,1],
+ ["shield","🛡️","Щит",0,1,2.5,0],["scarf","🧣","Шарф",.5,1,.5,1.5],["pack","🎒","Рюкзак",.5,1.8,.8,0],
+ ["ring","💍","Кольцо",1.8,.5,.3,.5],["charm","📿","Амулет",1.2,1,.3,.7],["lamp","🏮","Фонарь",1.2,.7,.5,1]];
+// редкость: [название, цвет, множитель]
+const RAR=[["Простой","#aeb6b1",1],["Крепкий","#74c95f",1.25],["Хороший","#55a5f5",1.55],["Отличный","#b579f0",1.95],["Редкий","#f79a3e",2.5],["Эпический","#f2545b",3.2],["Уникальный","#f5d143",4.1],["Превосходный","#48dcd8",5.3],["Идеальный","#ff8fd0",7]];
+const ATTR={combo:"Серия",crit:"Крит",stun:"Оглушение",dodge:"Уклонение",counter:"Контрудар",vamp:"Вампиризм"};
+const AK=Object.keys(ATTR);
+const RANKS=["Новичок","Подмастерье","Лесоруб","Мастер","Знаток рощи","Страж леса","Хозяин чащи","Друг древа","Легенда"];
+const TREE_MAX=14;
+const TREE_SEC=[10,30,60,180,300,600,900,1800,3600,5400,7200,10800,14400];
+const PEACH_CAP=100,REGEN=12000,WATER_MS=300000;
+
+/* ===== СОХРАНЕНИЕ ===== */
+const KEY="peach-lumberjack-v3";
+let s={peaches:60,stones:0,water:1,lvl:1,xp:0,rank:0,tree:1,up:0,stage:1,chops:0,gear:{},queue:[],t:Date.now(),f:{q:0,at:[],better:true}};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==="object")s={...s,...d}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const $=id=>document.getElementById(id);
+const html=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.innerHTML=v}};
+const rand=(a,b)=>a+Math.random()*(b-a);
+const num=n=>n<10000?String(n):n<1e6?(n/1000).toFixed(1)+"K":(n/1e6).toFixed(1)+"M";
+
+/* ===== ГЕРОЙ И ВЕЩИ ===== */
+const cap=()=>s.rank===0?5:s.rank*10;
+const maxed=()=>s.lvl>=cap();
+const needXp=()=>Math.round(25+s.lvl*14+s.lvl*s.lvl*.6);
+const multi=()=>s.rank>=5?3:s.rank>=3?2:1;
+const unlockedAuto=()=>s.rank>=1;
+
+function heroStats(gear=s.gear){
+  const o={atk:8+s.lvl*2,hp:80+s.lvl*14,def:2+s.lvl,agl:5+s.lvl,p:{},r:{}};
+  for(const k of AK){o.p[k]=0;o.r[k]=0}
+  for(const i of Object.values(gear)){
+    if(!i)continue;
+    o.atk+=i.atk;o.hp+=i.hp;o.def+=i.def;o.agl+=i.agl;
+    for(const k in i.at)o.p[k]+=i.at[k];
+  }
+  const m=1+s.rank*.08;
+  for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]*m);
+  for(const k of AK)o.p[k]=Math.min(75,Math.round(o.p[k]*10)/10);
+  return o;
+}
+const powerOf=o=>Math.round((o.atk*4+o.hp*.5+o.def*4+o.agl*2)*(1+AK.reduce((a,k)=>a+o.p[k],0)/220));
+const power=()=>powerOf(heroStats());
+const gain=i=>powerOf(heroStats({...s.gear,[i.slot]:i}))-power();
+
+// Шансы редкостей: чем выше дерево, тем дальше сдвиг; редкости выше потолка не падают совсем
+function chances(t){
+  const c=(t-1)*.42,top=Math.min(8,2+Math.floor((t-1)/2));
+  const w=RAR.map((_,q)=>q>top?0:Math.exp(-((q-c)**2)/1.8)).map(v=>v<.0005?0:v),sum=w.reduce((a,b)=>a+b);
+  return w.map(v=>v/sum);
+}
+function makeItem(){
+  let r=Math.random(),q=0;const w=chances(s.tree);
+  while(q<8&&r>=w[q]){r-=w[q];q++}
+  while(!w[q])q--;
+  const sl=SLOTS[Math.floor(Math.random()*SLOTS.length)];
+  const lv=Math.max(1,s.lvl-Math.floor(Math.random()*4)),m=RAR[q][2];
+  const v=(w,b)=>w?Math.max(1,Math.round(w*b*m*rand(.85,1.15))):0;
+  const it={slot:sl[0],q,lv,atk:v(sl[3],1.5+lv*.7),hp:v(sl[4],10+lv*4.5),def:v(sl[5],1+lv*.35),agl:v(sl[6],1+lv*.45),at:{}};
+  const n=q>=5?2:q>=3?1:0;
+  while(Object.keys(it.at).length<n)it.at[AK[Math.floor(Math.random()*6)]]=Math.round((1.5+q*.55+lv*.025)*rand(.8,1.2)*10)/10;
+  return it;
+}
+function dismantle(i){
+  const m=RAR[i.q][2];
+  s.stones+=Math.round((3+i.lv*.25)*m);
+  if(!maxed())s.xp+=Math.round((6+i.lv*.5)*m);
+  while(!maxed()&&s.xp>=needXp()){s.xp-=needXp();s.lvl++;s.peaches+=3;say(120,95,"Уровень "+s.lvl+"!","#b9ff8a")}
+  if(maxed())s.xp=0;
+}
+function passes(i){
+  const f=s.f;
+  if(!s.gear[i.slot])return true;
+  if(i.q<f.q)return false;
+  if(f.at.length&&!f.at.some(k=>i.at[k]))return false;
+  return !f.better||gain(i)>0;
+}
+
+/* ===== ДЕРЕВО И ВРЕМЯ ===== */
+const treeCost=()=>Math.round(45*Math.pow(1.95,s.tree-1)/5)*5;
+function tick(){
+  const now=Date.now();
+  if(now<s.t)s.t=now;
+  const n=Math.floor((now-s.t)/REGEN);
+  if(n>0){if(s.peaches<PEACH_CAP)s.peaches=Math.min(PEACH_CAP,s.peaches+n);s.t+=n*REGEN}
+  if(s.up&&now>=s.up){s.up=0;s.tree=Math.min(TREE_MAX,s.tree+1);say(250,60,"Дерево "+s.tree+" ур.!","#ffe27a");save()}
+}
+const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;return h?h+"ч "+m+"м":m?m+"м "+c+"с":c+"с"};
+
+/* ===== БОЙ ===== */
+function enemy(n,guard){
+  const l=n*.75+.6,g=Math.min(.42+n*.052,4+n*.02)*(guard?1.12:n%10===0?1.2:1);
+  const o={atk:8+l*2+g*(14+l*7.5),hp:90+l*14+g*(120+l*56),def:2+l+g*(8+l*3.4),agl:5+l+g*(7+l*3.6),p:{},r:{}};
+  for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]);
+  AK.forEach((k,i)=>{o.p[k]=i===n%6?Math.min(45,8+Math.round(n*.45)):0;o.r[k]=i===(n*5+2)%6?Math.min(40,5+Math.round(n*.5)):0});
+  o.name=guard?"Страж прорыва":(n%10===0?"Вожак: ":"")+["Гриб-задира","Злой пенёк","Жук-рогач","Болотный огонёк"][n%4];
+  o.kind=guard?4:n%4;o.boss=guard||n%10===0;
+  return o;
+}
+// Бой идёт по событиям: экран показывает их по одному, а проверка баланса прогоняет разом
+function* duel(A,B){
+  const F=[A,B].map(o=>({...o,max:o.hp,stun:false,safe:false}));
+  const real=(i,k)=>Math.max(0,F[i].p[k]-F[1-i].r[k]);
+  const roll=(i,k,m=1)=>Math.random()*100<real(i,k)*m;
+  const ev=(i,text,o={})=>({i,text,hp:[F[0].hp/F[0].max,F[1].hp/F[1].max],...o});
+  function* hit(i,chain,isCounter){
+    const a=F[i],d=F[1-i];
+    if(roll(1-i,"dodge"))yield ev(i,"Мимо",{miss:true});
+    else{
+      const crit=roll(i,"crit"),dmg=Math.max(1,Math.round(Math.max(a.atk*.15,a.atk-d.def)*(crit?1.8:1)*rand(.9,1.1)));
+      d.hp=Math.max(0,d.hp-dmg);
+      a.hp=Math.min(a.max,a.hp+dmg*real(i,"vamp")/100);
+      yield ev(i,(crit?"Крит ":isCounter?"Ответ ":chain?"Серия ":"")+"-"+num(dmg),{crit});
+      if(d.hp<=0)return;
+      if(!d.stun&&!d.safe&&roll(i,"stun")){d.stun=true;yield ev(i,"Оглушён!",{note:true})}
+      if(!isCounter&&!d.stun&&roll(1-i,"counter")){yield* hit(1-i,0,true);if(a.hp<=0)return}
+    }
+    if(!isCounter&&chain<5&&roll(i,"combo",Math.pow(.75,chain)))yield* hit(i,chain+1,false);
+  }
+  const order=A.agl>=B.agl?[0,1]:[1,0];
+  for(let round=1;round<=15;round++)for(const i of order){
+    if(F[i].stun){F[i].stun=false;F[i].safe=true;continue}
+    yield* hit(i,0,false);
+    F[i].safe=false;
+    if(F[1].hp<=0)return true;
+    if(F[0].hp<=0)return false;
+  }
+  return false;
+}
+function reward(guard){
+  if(guard){s.rank++;s.peaches+=40;s.water+=2;return"Новый ранг! +40🍑 +2💧"}
+  const n=s.stage++,p=5+Math.min(10,Math.floor(n/8))+(n%10===0?15:0),st=12+n*5,w=n%10===0?2:n%5===0?1:0;
+  s.peaches+=p;s.stones+=st;s.water+=w;
+  return`+${p}🍑 +${st}💎${w?" +"+w+"💧":""}`;
+}
+
+/* ===== ЭКРАН ===== */
+let auto=false,msg="",later=null,battle=null,open="";
+const treeReady=()=>!s.up&&s.tree<TREE_MAX&&s.stones>=treeCost();
+function hud(){
+  html("who",`${RANKS[Math.min(s.rank,RANKS.length-1)]} · ур. ${s.lvl}`);
+  html("powerBtn","⚔️ "+num(power()));
+  $("xpfill").style.width=(maxed()?100:s.xp/needXp()*100)+"%";
+  html("rPeach","🍑 "+num(s.peaches));html("rStone","💎 "+num(s.stones));html("rWater","💧 "+s.water);
+  html("slots",SLOTS.map(([id,ic,nm])=>{const i=s.gear[id];return`<button class="slot ${i?"":"no"}" data-slot="${id}" aria-label="${nm}" ${i?`style="border-color:${RAR[i.q][1]}"`:""}><i>${ic}</i>${i?"ур. "+i.lv:"—"}</button>`}).join(""));
+  html("hint",msg||(maxed()?"Предел уровня! Победи стража, чтобы расти дальше":s.chops<1?"Один удар = один персик = одна вещь":s.peaches<PEACH_CAP?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
+  html("auto",unlockedAuto()?(auto?"⏸ Стоп":"▶ Авто"):"🔒 Авто");
+  html("tree",(s.up?"⏳ "+clock(s.up-Date.now()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""));
+  html("fight",maxed()?"🔥 Прорыв":"⚔️ Бой "+s.stage);
+  for(const id of ["chop","auto","filter","tree","fight","powerBtn"])$(id).disabled=!!battle;
+}
+function show(name,body){open=name;$("card").innerHTML=body;$("dlg").style.display="flex"}
+function close(){open="";$("dlg").style.display="none";hud()}
+const BASE=[["atk","Атака"],["hp","Здоровье"],["def","Защита"],["agl","Ловкость"]];
+function itemBox(i,title,other){
+  if(!i)return`<div class="it"><p>${title}</p>Слот пуст</div>`;
+  const line=BASE.map(([k,n])=>{
+    const d=i[k]-(other?other[k]:0);
+    if(!i[k]&&!(other&&other[k]))return"";
+    return`<div>${n} ${num(i[k])}${other&&d?` <span class="${d>0?"up":"down"}">${d>0?"▲":"▼"}</span>`:""}</div>`;
+  }).join("");
+  return`<div class="it" style="border-color:${RAR[i.q][1]}"><p>${title}</p><b style="color:${RAR[i.q][1]}">${RAR[i.q][0]}</b>Уровень ${i.lv}${line}${Object.keys(i.at).map(k=>`<div class="at">${ATTR[k]} +${i.at[k]}%</div>`).join("")}</div>`;
+}
+function showItem(){
+  const i=s.queue[0];if(!i)return;
+  const sl=SLOTS.find(a=>a[0]===i.slot),old=s.gear[i.slot],g=gain(i);
+  show("item",`<h2>${sl[1]} ${sl[2]}</h2><div class="two">${itemBox(old,"Сейчас")}${itemBox(i,"Новая вещь",old||{atk:0,hp:0,def:0,agl:0})}</div>
+  <div class="delta ${g>=0?"up":"down"}">Мощь ${g>=0?"+":"−"}${num(Math.abs(g))}</div>
+  <div class="row"><button data-a="junk" class="${g>0?"":"main"}">Разобрать</button><button data-a="wear" class="${g>0?"main":""}">Надеть</button></div>
+  ${old?"<p>Если надеть, старая вещь разберётся на опыт и камни.</p>":""}`);
+}
+function resolve(wear){
+  const i=s.queue.shift();if(!i)return;
+  if(wear){const old=s.gear[i.slot];s.gear[i.slot]=i;if(old)dismantle(old)}else dismantle(i);
+  save();
+  if(s.queue.length)showItem();else close();
+}
+function showTree(){
+  const a=chances(s.tree),b=s.tree<TREE_MAX?chances(s.tree+1):null,pc=v=>v?(v*100<1?(v*100).toFixed(2):(v*100).toFixed(1))+"%":"—";
+  show("tree",`<h2>🌳 Дерево, уровень ${s.tree}</h2><p>Чем выше уровень, тем более редкие вещи падают.</p>
+  <table><tr><th>Редкость</th><th>Сейчас</th><th>${b?"Уровень "+(s.tree+1):""}</th></tr>${RAR.map((r,q)=>`<tr><td style="color:${r[1]}">${r[0]}</td><td>${pc(a[q])}</td><td>${b?pc(b[q]):""}</td></tr>`).join("")}</table>
+  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-Date.now())+"</b>":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(TREE_SEC[s.tree-1]*1000):"Максимальный уровень!"}</p>
+  <div class="row"><button data-a="close">Закрыть</button>${s.up?`<button data-a="water" class="main" ${s.water?"":"disabled"}>💧 Полить (−5 мин)</button>`:b?`<button data-a="grow" class="main" ${treeReady()?"":"disabled"}>Улучшить</button>`:""}</div>`);
+}
+function showFilter(){
+  const f=s.f,chip=(a,on,t,c)=>`<button data-a="${a}" class="${on?"on":""}" ${c?`style="color:${c}"`:""}>${t}</button>`;
+  show("filter",`<h2>⚙️ Авторубка</h2>${unlockedAuto()?"":"<p>Откроется после первого прорыва, на 5 уровне.</p>"}<p>Останавливаться, если редкость не ниже:</p><div class="chips">${RAR.map((r,q)=>chip("q"+q,f.q===q,r[0],r[1])).join("")}</div>
+  <p>И есть хотя бы одно свойство (не выбрано — любое):</p><div class="chips">${AK.map(k=>chip("t"+k,f.at.includes(k),ATTR[k])).join("")}</div>
+  <div class="chips">${chip("better",f.better,(f.better?"✔ ":"")+"Только если мощь растёт")}</div>
+  <p>Остальное разбирается само. Для пустого слота авторубка остановится всегда.</p><div class="row"><button data-a="close" class="main">Готово</button></div>`);
+}
+function showStats(){
+  const o=heroStats();
+  show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${o.p[k]}%</td></tr>`).join("")}</table>
+  <p><b>Серия</b>: ещё удар в тот же ход. <b>Крит</b>: урон ×1,8. <b>Оглушение</b>: враг пропускает ход. <b>Уклонение</b>: удар мимо. <b>Контрудар</b>: ответ на удар. <b>Вампиризм</b>: лечение от урона. Ловкость решает, кто бьёт первым.</p>
+  <p>Лучше собирать одно-два свойства, чем всё понемногу.</p><div class="row"><button data-a="close" class="main">Закрыть</button></div>`);
+}
+function showEnemy(){
+  const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard),a=AK.find(k=>e.p[k]),r=AK.find(k=>e.r[k]),pw=powerOf(e),me=power();
+  show("enemy",`<h2>${guard?"🔥 Прорыв: ранг «"+RANKS[Math.min(s.rank+1,RANKS.length-1)]+"»":"⚔️ Бой "+s.stage}</h2><p>${e.name}</p>
+  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Мощь</td><td class="${me>=pw?"up":"down"}">${num(me)}</td><td>${num(pw)}</td></tr>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(heroStats()[k])}</td><td>${num(e[k])}</td></tr>`).join("")}</table>
+  <p>Приём врага: <b class="at">${ATTR[a]} ${e.p[a]}%</b></p><p>Стойкость врага: <b class="at">${ATTR[r]} −${e.r[r]}%</b> от твоего шанса</p>
+  ${guard?`<p>Победа поднимет предел уровня до ${(s.rank+1)*10}${s.rank===0?" и откроет авторубку":s.rank===2?" и двойную рубку":s.rank===4?" и тройную рубку":""}.</p>`:""}
+  <div class="row"><button data-a="close">Назад</button><button data-a="go" class="main">В бой</button></div>`);
+}
+const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
+function startFight(){
+  const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard);
+  close();msg="";
+  battle={g:duel(heroStats(),e),e,guard,hp:[1,1],wait:.6,end:0,lunge:[0,0]};hud();
+}
+function stepBattle(){
+  const b=battle,r=b.g.next();
+  if(r.done){
+    b.end=1.5;b.won=r.value;
+    if(b.won){b.hp[1]=0;say(180,70,"Победа!","#b9ff8a");say(180,95,reward(b.guard),"#fff")}
+    else{say(180,70,"Поражение","#ff8f85");msg="Собери вещи получше и попробуй снова"}
+    save();return;
+  }
+  const v=r.value;b.hp=v.hp;
+  if(!v.note)b.lunge[v.i]=1;
+  if(!v.note&&!v.miss)shake=1;
+  say((v.i===0?258:112)+rand(-14,14),v.note?130:150,v.text,v.crit?"#ffe27a":v.note||v.miss?"#a9e6ff":"#fff");
+}
+
+$("card").addEventListener("click",e=>{
+  const b=e.target.closest("[data-a]");if(!b||b.disabled)return;
+  const a=b.dataset.a;
+  if(a==="junk"||a==="wear")resolve(a==="wear");
+  else if(a==="close")close();
+  else if(a==="go")startFight();
+  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=Date.now()+TREE_SEC[s.tree-1]*1000;save();showTree();hud()}}
+  else if(a==="water"){if(s.water>0&&s.up){s.water--;s.up-=WATER_MS;tick();save();showTree();hud()}}
+  else{
+    if(a==="better")s.f.better=!s.f.better;
+    else if(a[0]==="q")s.f.q=+a.slice(1);
+    else{const k=a.slice(1);s.f.at=s.f.at.includes(k)?s.f.at.filter(v=>v!==k):[...s.f.at,k]}
+    save();showFilter();
+  }
+});
+$("dlg").addEventListener("click",e=>{if(e.target===$("dlg")&&open!=="item")close()});
+$("slots").addEventListener("click",e=>{
+  const b=e.target.closest("[data-slot]");if(!b||battle||s.queue.length)return;
+  const sl=SLOTS.find(a=>a[0]===b.dataset.slot),i=s.gear[sl[0]];
+  afterSwing(()=>show("slot",`<h2>${sl[1]} ${sl[2]}</h2>${itemBox(i,"Надето")}<div class="row"><button data-a="close" class="main">Закрыть</button></div>`));
+});
+// окна и бои ждут конца замаха, чтобы вещь не выпала посреди них
+function afterSwing(f){if(battle||s.queue.length)return;auto=false;msg="";later=f;hud()}
+$("tree").onclick=()=>afterSwing(showTree);
+$("filter").onclick=()=>afterSwing(showFilter);
+$("powerBtn").onclick=()=>afterSwing(showStats);
+$("fight").onclick=()=>afterSwing(showEnemy);
+$("chop").onclick=()=>chop();
+$("auto").onclick=()=>{
+  if(!unlockedAuto()){msg="Авторубка откроется после прорыва на 5 уровне";hud();return}
+  auto=!auto;msg="";hud();
+};
+
+/* ===== РУБКА ===== */
+let swing=1,speed=1,hit=true,autoWait=0,shake=0,drops=[],bits=[],texts=[];
+function chop(){
+  if(battle||open||later||s.queue.length)return;
+  if(swing<1){speed=2.4;return} // второе нажатие ускоряет удар
+  tick();
+  if(s.peaches<1){auto=false;msg="Персики кончились: подожди или победи в бою";hud();return}
+  msg="";swing=0;hit=false;speed=auto?1.5:1;
+}
+function impact(){
+  const n=Math.min(multi(),s.peaches);
+  s.peaches-=n;s.chops+=n;shake=1;
+  for(let k=0;k<10;k++)bits.push({x:226,y:205,vx:rand(-150,-20),vy:rand(-170,-40),life:.8,c:k%2?"#e3b27a":"#b27a48"});
+  for(let k=0;k<4;k++)bits.push({x:rand(200,320),y:rand(60,120),vx:rand(-20,20),vy:10,life:1.2,c:"#7fbf5c"});
+  for(let k=0;k<n;k++){
+    const i=makeItem(),keep=!auto||passes(i);
+    drops.push({x:rand(225,285),y:90,vy:0,life:.6,i});
+    if(keep)s.queue.push(i);else dismantle(i);
+  }
+  save();hud();
+}
+
+/* ===== РИСОВАНИЕ ===== */
+const cv=$("c"),x=cv.getContext("2d");
+let W=0,H=0,last=0;
+function resize(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(resize).observe(cv);
+cv.addEventListener("pointerdown",e=>{e.preventDefault();chop()});
+addEventListener("keydown",e=>{
+  if(e.code==="Space"&&!open&&e.target===document.body){e.preventDefault();if(!e.repeat)chop()}
+  if(e.key==="Escape"&&open&&open!=="item")close();
+});
+function say(px,py,t,c){texts.push({x:px,y:py,t,c,life:1.1})}
+function ball(a,b,r,c){x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function oval(a,b,rx,ry,c,rot=0){x.fillStyle=c;x.beginPath();x.ellipse(a,b,rx,ry,rot,0,7);x.fill()}
+function box(a,b,w,h,c,r=4){x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
+function poly(c,...p){x.fillStyle=c;x.beginPath();for(let i=0;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.closePath();x.fill()}
+const col=(id,d)=>s.gear[id]?RAR[s.gear[id].q][1]:d;
+function peach(a,b,r){ball(a,b,r,"#ffb07a");ball(a+r*.25,b+r*.1,r*.7,"#ff8468");oval(a+r*.4,b-r,r*.6,r*.28,"#4f9446",-.5)}
+function drawTree(t){
+  x.save();x.translate(262,250);x.rotate(Math.sin(t*50)*shake*.03);
+  const g=1+Math.min(13,s.tree-1)*.012;x.scale(g,g);
+  poly("#6f4630",-44,4,-24,-22,-22,-120,24,-120,26,-22,48,4);
+  poly("#8b5b3d",-24,2,-12,-24,-10,-120,4,-120,2,-24,-4,2);
+  poly("#edc48d",-25,-52,-8,-44,-25,-36);
+  for(const [a,b,r] of [[-52,-132,36],[52,-132,36],[-26,-168,42],[30,-170,40],[0,-136,48]])ball(a,b,r,"#2f6b45");
+  for(const [a,b,r] of [[-50,-142,25],[48,-144,24],[-22,-180,28],[30,-184,25],[2,-150,30]])ball(a,b,r,"#48905a");
+  const n=Math.min(9,3+Math.floor(s.tree/2)),P=[[-54,-126],[6,-140],[50,-130],[-24,-172],[32,-172],[-26,-128],[26,-116],[4,-194],[-72,-136]];
+  for(let i=0;i<n;i++)peach(P[i][0],P[i][1],8+(i%2));
+  x.restore();
+}
+// енот-лесоруб; цвет вещей на нём равен редкости
+function drawHero(t){
+  const L=battle?battle.lunge[0]:0,b=swing>=1?Math.sin(t*3)*1.5:0;
+  x.save();x.translate((battle?95:158)+Math.sin(L*Math.PI)*70,250);
+  if(battle&&battle.hp[0]<=0){x.rotate(-1.4)}
+  x.save();x.translate(-20,-28);x.rotate(-.5+Math.sin(t*2.4)*.12);
+  for(let i=0;i<5;i++)ball(-9*i,-4*i,11-i,i%2?"#39414a":"#8d98a3");
+  x.restore();
+  const pants=col("pants","#5b6b78"),boots=col("boots","#4a3a30");
+  box(-17,-24,13,20,pants);box(4,-24,13,20,pants);box(-19,-9,17,9,boots);box(3,-9,17,9,boots);
+  x.translate(0,b);
+  if(s.gear.pack)box(-31,-62,18,32,col("pack"),7);
+  box(-22,-66,44,46,col("coat","#a9b3bc"),14);oval(4,-42,12,17,"#e7ecef");
+  if(s.gear.shield)oval(-20,-42,9,14,col("shield"));
+  if(s.gear.lamp){box(-27,-28,8,11,col("lamp"),3);ball(-23,-22,3,"#fff3b0")}
+  // голова
+  poly("#7c8792",-24,-92,-20,-114,-6,-100);poly("#7c8792",24,-92,20,-114,6,-100);
+  oval(0,-86,27,22,"#99a5b0");oval(4,-76,17,11,"#eef2f4");
+  oval(-9,-88,10,7,"#39414a",.3);oval(14,-88,10,7,"#39414a",-.3);
+  ball(-7,-88,3.4,"#fff");ball(14,-88,3.4,"#fff");ball(-6,-88,1.8,"#111");ball(15,-88,1.8,"#111");
+  oval(7,-78,4,3,"#22272c");
+  if(s.gear.scarf){box(-20,-69,40,9,col("scarf"),5);box(-16,-64,9,18,col("scarf"),4)}
+  else if(s.gear.charm)ball(3,-58,4,col("charm"));
+  if(s.gear.hat){box(-29,-107,58,6,col("hat"),3);box(-17,-128,34,23,col("hat"),6);box(-17,-112,34,5,"#0004",0)}
+  // топор
+  const p=swing;let a=.5;
+  if(p<.4)a=.5-2.35*(p/.4);else if(p<.6)a=-1.85+3.5*((p-.4)/.2);else if(p<1)a=1.65-1.15*((p-.6)/.4);
+  if(battle)a=.5+Math.sin(L*Math.PI)*1.1;
+  x.translate(12,-48);x.rotate(a);
+  box(-3,-52,7,62,"#a8713f",3);
+  x.fillStyle=col("axe","#aab4bd");x.beginPath();x.moveTo(2,-54);x.quadraticCurveTo(34,-62,29,-32);x.lineTo(3,-38);x.fill();
+  poly("#fff9",27,-56,33,-50,30,-34,26,-40);
+  ball(0,-14,7,col("gloves","#39414a"));ball(0,2,7,col("gloves","#39414a"));
+  if(s.gear.ring)ball(4,-14,2.5,col("ring"));
+  x.restore();
+}
+function drawEnemy(t){
+  const e=battle.e,L=battle.lunge[1],k=e.boss?1.4:1.05,dead=battle.hp[1]<=0;
+  x.save();x.translate(265-Math.sin(L*Math.PI)*70+(shake>0?Math.sin(t*60)*shake*2:0),250);
+  if(dead)x.scale(k,.2);else x.scale(k,k*(1+Math.sin(t*4)*.03));
+  const eyes=(y,c="#1a1a1a")=>{ball(-13,y,5,"#fff");ball(7,y,5,"#fff");ball(-15,y,2.6,c);ball(5,y,2.6,c);x.strokeStyle="#1a1a1a";x.lineWidth=3;x.beginPath();x.moveTo(-21,y-9);x.lineTo(-7,y-5);x.moveTo(14,y-9);x.lineTo(1,y-5);x.stroke()};
+  if(e.kind===0){box(-19,-44,36,44,"#f1dfc2",12);x.fillStyle="#d9483b";x.beginPath();x.arc(0,-40,38,Math.PI,0);x.fill();for(const [a,b,r] of [[-18,-54,6],[8,-64,7],[22,-48,5]])ball(a,b,r,"#fff");eyes(-26)}
+  else if(e.kind===1){poly("#7a5136",-32,0,-26,-56,24,-56,32,0);oval(-1,-56,25,8,"#d9ae78");oval(-1,-56,14,4,"#b98652");poly("#7a5136",26,-36,46,-52,42,-40,28,-24);eyes(-34)}
+  else if(e.kind===2){oval(4,-26,36,26,"#3f5f9e");box(3,-52,3,50,"#2b4270",0);poly("#26304a",-28,-34,-54,-62,-42,-60,-20,-44);eyes(-28)}
+  else if(e.kind===3){const y=-44+Math.sin(t*3)*5;ball(0,y,34,"#6fe3c133");ball(0,y,25,"#58cfae");poly("#58cfae",-20,y-12,0,y-50,18,y-12);eyes(y+2)}
+  else{box(-34,-70,68,70,"#6d7f73",20);box(-46,-48,16,38,"#5b6b61",8);box(30,-48,16,38,"#5b6b61",8);oval(0,-70,30,9,"#5fae57");eyes(-46);box(-14,-28,26,6,"#2b3530",3)}
+  if(e.boss&&e.kind!==4)poly("#ffd34d",-18,-82,-20,-102,-8,-92,0,-106,8,-92,20,-102,18,-82);
+  x.restore();
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000||0),t=now/1000;last=now;
+  if(swing<1){
+    swing=Math.min(1,swing+dt/.42*speed);
+    if(!hit&&swing>=.56){hit=true;impact()}
+  }
+  shake=Math.max(0,shake-dt*4);
+  if(battle){
+    battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4));
+    if(battle.end){if((battle.end-=dt)<=0){battle=null;hud()}}
+    else if((battle.wait-=dt)<=0){battle.wait=.42;stepBattle()}
+  }else if(swing>=1&&!drops.length){
+    if(s.queue.length){if(!open)showItem()}
+    else if(later){const f=later;later=null;f()}
+    else if(auto&&!open&&(autoWait-=dt)<=0){autoWait=.1;chop()}
+  }
+  const k=Math.min(W/360,H/290),ox=(W-360*k)/2,oy=H-290*k;
+  const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#5fa9c9");sky.addColorStop(1,"#fbe2b4");
+  x.fillStyle=sky;x.fillRect(0,0,W,H);
+  x.save();x.translate(ox,oy);x.scale(k,k);
+  ball(60,60,22,"#fff4c2");
+  poly("#8db8a4",-300,250,-60,130,40,200,130,120,250,210,360,140,660,250);
+  poly("#6fa283",-300,250,-20,190,90,225,200,180,330,225,660,190,660,250);
+  box(-600,246,1560,400,"#4c8a50",0);box(-600,246,1560,6,"#74b364",0);
+  for(let i=-8;i<30;i++)poly("#74b364",i*26,249,i*26+3,240,i*26+6,249);
+  if(battle)drawEnemy(t);else drawTree(t);
+  drawHero(t);
+  if(battle){
+    const bar=(a,v,c)=>{box(a,266,130,13,"#17231f",7);if(v>0)box(a+2,268,126*v,9,c,4)};
+    bar(30,battle.hp[0],"#8fd46a");bar(200,battle.hp[1],"#f2545b");
+  }
+  bits=bits.filter(b=>(b.life-=dt)>0);
+  for(const b of bits){b.vy+=430*dt;b.x+=b.vx*dt;b.y=Math.min(247,b.y+b.vy*dt);box(b.x,b.y,7,5,b.c,2)}
+  x.textAlign="center";
+  drops=drops.filter(d=>(d.life-=dt)>0);
+  for(const d of drops){
+    d.vy+=700*dt;d.y+=d.vy*dt;if(d.y>228){d.y=228;d.vy*=-.4}
+    x.globalAlpha=.55;ball(d.x,d.y,19,RAR[d.i.q][1]);x.globalAlpha=1;
+    x.font="24px system-ui,sans-serif";x.fillStyle="#fff";x.fillText(SLOTS.find(a=>a[0]===d.i.slot)[1],d.x,d.y+8);
+  }
+  texts=texts.filter(f=>(f.life-=dt)>0);
+  x.font="800 18px system-ui,sans-serif";x.lineWidth=4;x.lineJoin="round";x.strokeStyle="#17231f";
+  for(const f of texts){f.y-=26*dt;x.strokeText(f.t,f.x,f.y);x.fillStyle=f.c;x.fillText(f.t,f.x,f.y)}
+  x.restore();
+  requestAnimationFrame(frame);
+}
+setInterval(()=>{const up=s.up;tick();if(open==="tree"){if(up&&!s.up)showTree();else if(s.up&&$("left"))$("left").textContent=clock(s.up-Date.now())}hud()},500);
+addEventListener("pagehide",save);
+tick();hud();resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
