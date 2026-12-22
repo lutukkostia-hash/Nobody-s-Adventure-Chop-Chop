@@ -28,6 +28,10 @@ button:focus-visible{outline:3px solid #fff}
   #powerBtn,#menu{padding:0 12px;min-height:44px;min-width:44px}
   #scene{position:relative;flex:1;min-height:170px}
   canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #side{position:absolute;top:8px;left:8px;display:none;gap:4px}
+  #side button{position:relative;min-width:44px;min-height:44px;padding:0;font-size:21px;background:#17231fcc}
+  #side .no{opacity:.5;filter:grayscale(1)}
+  #side .new::after{content:"";position:absolute;top:3px;right:3px;width:11px;height:11px;border-radius:50%;background:#ff5a4f}
   #fx{position:absolute;top:8px;right:8px;display:none;gap:4px}
   #mul,#sets{position:absolute;bottom:6px;display:none;gap:4px}
   #mul{right:8px}#sets{left:8px}
@@ -39,7 +43,7 @@ button:focus-visible{outline:3px solid #fff}
     <div id="xpbar"><div id="xpfill"></div></div>
     <div class="top res"><span id="rPeach"></span><span id="rStone"></span><span id="rWater"></span></div>
   </header>
-  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="fx"></div><div id="sets"></div><div id="mul"></div></div>
+  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="side"></div><div id="fx"></div><div id="sets"></div><div id="mul"></div></div>
   <style>
   #panel{background:var(--panel);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   #slots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
@@ -95,6 +99,9 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--dim);font-si
 .dots{display:flex;gap:4px;margin:8px 0}.dots i{flex:1;height:8px;border-radius:4px;background:var(--cell)}.dots .d{background:#8fd46a}.dots .c{background:var(--main)}.dots i:last-child{flex:1.6}
 .tip{background:var(--cell);border-left:5px solid #ffd34d;border-radius:8px;padding:9px;margin-top:10px;font-size:14px}
 .task{display:flex;align-items:center;gap:8px;background:var(--cell);border-radius:10px;padding:6px 8px;margin-top:6px;font-size:14px}.task span{flex:1;min-width:0}.task small{display:block;color:var(--dim);font-size:12px}.task button{min-width:88px;font-size:13px}.task.ok{opacity:.55}
+.pets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pets button{padding:4px 0;font-size:11px;border:2px solid var(--line);position:relative}.pets i{display:block;font-style:normal;font-size:25px;line-height:1.25}.pets .no{opacity:.35;filter:grayscale(1)}.pets .on{background:#54402f}.pets u{position:absolute;top:1px;right:4px;text-decoration:none;font-size:11px}
+.cells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.cells button{border:2px solid var(--line);font-size:12px;padding:6px 2px;min-height:62px}.cells i{display:block;font-style:normal;font-size:22px}.cells .on{border-color:var(--main);background:#54402f}
+.sk{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:5px;padding:6px 8px;border:2px solid transparent;font-weight:600;font-size:13px}.sk i{font-style:normal;font-size:22px}.sk small{display:block;color:var(--dim);font-weight:500;font-size:12px}.sk.on{border-color:#c69bff}.sk:disabled{opacity:.4}
 .danger{background:#a3352f}
 .delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
@@ -125,7 +132,9 @@ const TREE_LOOK=[5,10,15,20]; // уровни, на которых меняет�
 const FSETS=[["📈","Рост мощи"],["★","Моя сборка"],["💠","Только редкое"]];
 const FDEF=[{q:0,at:[],fav:false,better:true,keep:0},{q:3,at:[],fav:true,better:true,keep:0},{q:5,at:[],fav:false,better:true,keep:0}];
 // Бой. Числа подобраны так, что 30% любого свойства при равной мощи дают 75–85% побед
-const FIGHT={rounds:15,power:1.4,spread:.2,good:.2,goodX:1.6,graze:.2,grazeX:.5,aglGraze:.3,aglMax:.15,shield:.45,critX:1.5,comboX:.4,comboNext:.6,counterX:.5,vampX:.6,dodgeX:.55,stunSafe:5};
+const FIGHT={rounds:15,power:1.4,spread:.2,good:.25,goodX:1.7,graze:.25,grazeX:.4,aglGraze:.3,aglMax:.15,shield:.45,critX:1.5,comboX:.4,comboNext:.6,counterX:.5,vampX:.6,dodgeX:.55,stunSafe:4};
+// сколько мощи даёт 1% свойства: измерено боями (раньше мощь завышала свойства почти втрое)
+const ATTR_P={combo:.0015,crit:.00138,stun:.0012,dodge:.00148,counter:.00125,vamp:.0015};
 const RES_STEP=3,RES_MAX=45,SKIP_X=1.5;
 const CH=10; // боёв в главе
 const EASY={1:.7,2:.82,3:.92}; // первые бои мягче: у новичка ещё мало вещей
@@ -140,18 +149,38 @@ const BIOMES=[["Грибной луг","#5fa9c9","#fbe2b4","#fff4c2","#8db8a4","
 ["Звёздная поляна","#1f2350","#5a4a8a","#f4f0ff","#34386e","#2a2d5a","#2c3a5a","#4f6a94","star",[[9,"Ночная мышь"],[10,"Звёздный слизень"]]]];
 const chapOf=n=>Math.floor((n-1)/CH),biomeOf=n=>BIOMES[chapOf(n)%BIOMES.length];
 const chapName=n=>{const c=chapOf(n),k=Math.floor(c/BIOMES.length);return biomeOf(n)[0]+(k?" "+(k+1):"")};
+// Питомцы: [код, значок, имя, редкость, приём, сила приёма, прибавка к мощи в начале и на максимуме]
+const PET_R=[["Обычный","#74c95f",65],["Редкий","#55a5f5",28],["Сказочный","#ffb84d",7]];
+const PETS=[["hog","🦔","Ёжик Иголка",0,"dmg",1.5,[.048,.122]],["frog","🐸","Лягушонок Плюх",0,"heal",.12,[.040,.112]],["beaver","🦫","Бобр Грызь",0,"shield",.45,[.044,.108]],
+["owl","🦉","Сова Ухта",1,"stun",.8,[.069,.114]],["turtle","🐢","Черепашка Тук",1,"shield",.6,[.071,.122]],["wolf","🐺","Волчонок Вой",1,"weak",8,[.059,.108]],
+["fox","🦊","Лис Огонёк",2,"dmg",2.6,[.073,.186]],["deer","🦌","Олень Мох",2,"heal",.16,[.051,.131]]];
+const PET_DO={dmg:v=>`Бьёт на ${Math.round(v*100)}% твоей атаки`,heal:v=>`Лечит ${pct(v*100)} твоего здоровья`,shield:v=>`Щит: ты получаешь на ${Math.round(Math.min(.85,v)*100)}% меньше урона 2 раунда`,stun:v=>`Оглушает врага и бьёт на ${Math.round(v*100)}% атаки`,weak:v=>`Ослабляет: шанс твоих свойств +${Math.round(v)}% до конца боя, удар 80% атаки`};
+const PET_EVERY=4,PET_MAX=30,STAR_MAX=5,PITY=20,PET_LV=.03,PET_ST=.12;
+const petCost=lv=>5+lv*3; // плодов с уровня lv на следующий
+const petSpent=lv=>{let n=0;for(let i=1;i<lv;i++)n+=petCost(i);return n};
+const petPow=o=>(1+PET_LV*(o.lv-1))*(1+PET_ST*(o.st-1));
+// Навыки: [код, значок, имя, урон в долях атаки, описание, прибавка к мощи на 1 и на 10 уровне]
+const SKILLS=[["whirl","🌀","Вихрь",1.6,"следующая «Серия» вдвое вероятнее",[.170,.229]],["last","⚡","Последний удар",1.2,"если у врага меньше 20% здоровья, урон 400%",[.106,.138]],["tar","🍯","Смола",1.3,"и враг теряет 40 энергии",[.107,.169]],
+["breath","🍃","Второе дыхание",0,"лечит 20% потерянного здоровья и даёт щит 30% на 2 раунда",[.145,.187]],["burn","🔥","Горящие щепки",1,"и ещё по 30% атаки два раунда",[.118,.179]],["eye","🎯","Меткий глаз",1.2,"«Крит» в 1,6 раза вероятнее 3 раунда",[.137,.184]],
+["trip","🪤","Подножка",1.2,"«Оглушение» в 1,6 раза вероятнее 3 раунда",[.100,.147]],["mist","🌫️","Туман",1.2,"«Уклонение» в 1,6 раза вероятнее 3 раунда",[.130,.166]],["thorn","🌵","Шипы",1.2,"«Контрудар» в 1,6 раза вероятнее 3 раунда",[.128,.181]],["thirst","🩸","Жажда",1.2,"«Вампиризм» в 1,6 раза вероятнее 3 раунда",[.133,.173]]];
+const SK={start:50,second:[0,10,20],own:20,got:10,full:100,max:10,lv:.06,buffX:1.6,buffN:3,lastAt:.2,lastX:4,tar:40,heal:.2,guard:.3,guardN:2,burn:.3,burnN:2};
+const SK_BUFF={eye:"crit",trip:"stun",mist:"dodge",thorn:"counter",thirst:"vamp"};
+const skOf=id=>SKILLS.find(a=>a[0]===id),petOf=id=>PETS.find(a=>a[0]===id),skMul=lv=>1+SK.lv*(lv-1);
+const skText=(id,lv)=>{const a=skOf(id);return(a[3]?`Урон ${Math.round(a[3]*skMul(lv)*100)}% атаки, `:"")+a[4].replace("400%",Math.round(400*skMul(lv))+"%").replace("20% потерянного",Math.round(20*skMul(lv))+"% потерянного").replace("по 30%","по "+Math.round(30*skMul(lv))+"%")};
+const ENEMY_SK=31; // с этого боя навыки есть и у врагов
 // Порядок открытий: [условие, текст]. У систем будущих этапов ready:false — их кнопок в игре нет совсем
 const OPEN={
  tree:{on:()=>s.chops>=10||s.tree>1,need:"10 ударов",name:"улучшение дерева"},
  auto:{rank:1,name:"авторубка и фильтр"},day:{rank:1,name:"дела на день"},
- pets:{rank:2,name:"питомцы",ready:false},sets:{rank:3,name:"все наборы фильтров"},
- skills:{rank:4,name:"навыки",ready:false},garden:{rank:5,name:"сад",ready:false},tower:{rank:6,name:"башня",ready:false}};
+ pets:{rank:2,name:"питомцы",acc:"питомцев"},sets:{rank:3,name:"все наборы фильтров"},
+ skills:{rank:4,name:"навыки"},kits:{rank:4,name:"наборы снаряжения"},garden:{rank:5,name:"сад",ready:false},tower:{rank:6,name:"башня",ready:false}};
 const isOpen=k=>{const o=OPEN[k];return o.ready!==false&&(o.on?o.on():s.rank>=o.rank)};
 const needOf=k=>OPEN[k].need||OPEN[k].rank+"-й прорыв";
 // Счётчики для заданий. Все только растут, поэтому выполненное нельзя потерять, а начатое — испортить
 const METER={chops:()=>s.chops,wins:()=>s.stage-1,lvl:()=>s.lvl,rank:()=>s.rank,tree:()=>s.tree,best:()=>s.best,slots:()=>Object.keys(s.gear).length,res:()=>AK.reduce((a,k)=>a+s.res[k],0),chapters:()=>chapOf(s.stage),
- dis:()=>s.cnt.dis,wear:()=>s.cnt.wear,fights:()=>s.cnt.fights,auto:()=>s.cnt.auto,attr:()=>s.cnt.attr,fav:()=>s.cnt.fav,sets:()=>s.cnt.sets,days:()=>s.cnt.days,chests:()=>s.cnt.chests};
-// Главная цепочка: [текст, счётчик, цель, [персики, камни, вода], куда ведёт]
+ dis:()=>s.cnt.dis,wear:()=>s.cnt.wear,fights:()=>s.cnt.fights,auto:()=>s.cnt.auto,attr:()=>s.cnt.attr,fav:()=>s.cnt.fav,sets:()=>s.cnt.sets,days:()=>s.cnt.days,chests:()=>s.cnt.chests,
+ eggs:()=>s.cnt.eggs,fed:()=>s.cnt.fed,equip:()=>s.cnt.equip,skn:()=>Object.keys(s.skills).length,sklv:()=>Math.max(0,...Object.values(s.skills))};
+// Главная цепочка: [текст, счётчик, цель, [персики, камни, вода, яйца, плоды], куда ведёт, 1 — добавлено на этапе 5]
 const QUESTS=[
 ["Сруби дерево 1 раз","chops",1,[5,0,0],"chop"],
 ["Надень вещь","wear",1,[0,10,0],"chop"],
@@ -171,9 +200,11 @@ const QUESTS=[
 ["Улучши дерево до 5 уровня","tree",5,[5,0,1],"tree"],
 ["Дойди до 10 уровня","lvl",10,[10,0,0],"chop"],
 ["Соверши 2-й прорыв","rank",2,[10,200,0],"rank"],
+["Открой яйцо питомца","eggs",1,[0,0,0,0,20],"pets",1],
+["Вложи 20 плодов в питомца","fed",20,[5,100,0,0,10],"pets",1],
 ["Найди вещь «Отличный» или реже","best",3,[5,150,0],"chop"],
 ["Выполни одно дело на день","days",1,[10,0,0],"day"],
-["Победи босса 2-й главы","wins",20,[10,300,0],"fight"],
+["Победи босса 2-й главы","wins",20,[10,300,0,1],"fight"],
 ["Улучши дерево до 7 уровня","tree",7,[0,0,1],"tree"],
 ["Сруби 300 раз","chops",300,[10,300,0],"chop"],
 ["Дойди до 20 уровня","lvl",20,[10,0,0],"chop"],
@@ -184,18 +215,24 @@ const QUESTS=[
 ["Сруби 600 раз","chops",600,[10,800,0],"chop"],
 ["Улучши дерево до 9 уровня","tree",9,[0,0,1],"tree"],
 ["Соверши 4-й прорыв","rank",4,[5,1500,1],"rank"],
+["Поставь навык в ячейку","equip",1,[5,300,0,0,10],"skills",1],
+["Собери 3 навыка","skn",3,[5,500,0,1],"skills",1],
 ["Победи босса 5-й главы","wins",50,[5,2000,0],"fight"],
 ["Соверши 5-й прорыв","rank",5,[5,3000,0],"rank"],
 ["Сруби 1500 раз","chops",1500,[10,3000,0],"chop"],
 ["Соверши 6-й прорыв","rank",6,[10,5000,1],"rank"],
+["Открой 10 яиц","eggs",10,[0,0,0,0,60],"pets",1],
+["Подними навык до 3 уровня","sklv",3,[5,3000,0,2],"skills",1],
 ["Улучши дерево до 11 уровня","tree",11,[0,0,1],"tree"],
 ["Победи босса 12-й главы","wins",120,[15,8000,0],"fight"],
 ["Соверши 10-й прорыв","rank",10,[20,12000,1],"rank"],
 ["Найди вещь «Превосходный» или реже","best",7,[20,12000,0],"chop"],
 ["Улучши дерево до 15 уровня","tree",15,[50,25000,0],"tree"]];
+const qid=q=>q[1]+q[2];
+const curQuest=()=>QUESTS.find(q=>!s.qd.includes(qid(q)));
 // Дела на день считаются от начала дня
 const DAILY=[["Сруби 50 раз","chops",50],["Разбери 30 вещей","dis",30],["Проведи 3 боя, можно и проиграть","fights",3],["Найди 3 вещи с боевым свойством","attr",3],["Сделай 20 ударов авторубкой","auto",20]];
-const DAY_PEACH=4,DAY_CHEST=[20,0,1];
+const DAY_PEACH=4,DAY_CHEST=[20,0,1,0,10];
 // Достижения: [код, текст, счётчик, цель, [персики, камни, вода]]
 const ACHS=[["c1","100 ударов","chops",100,[5,100,0]],["c2","1 000 ударов","chops",1e3,[10,2000,0]],["c3","5 000 ударов","chops",5e3,[20,20000,1]],["c4","20 000 ударов","chops",2e4,[50,100000,4]],
 ["r1","Найти «Эпический»","best",5,[7,1500,0]],["r2","Найти «Превосходный»","best",7,[15,10000,1]],["r3","Найти «Идеальный»","best",8,[25,30000,2]],["r4","Найти «Древний»","best",9,[40,60000,3]],["r5","Найти «Древний» с пятью ✦","best",13,[100,200000,7]],
@@ -223,6 +260,7 @@ function cleanItem(i,slot){
   if(o.q===ANCIENT)o.st=inum(i.st,1,1,5);
   if(i.lock===true)o.lock=true;
   if(i.rec===true)o.rec=true;
+  if(Number.isInteger(i.u)&&i.u>0)o.u=i.u;
   return o;
 }
 // Собирает целое сохранение из чего угодно: всё испорченное заменяется значением по умолчанию
@@ -246,11 +284,28 @@ function clean(d){
   o.res={};let left=o.rank;
   for(const k of AK){const n=Math.min(left,inum(isObj(d.res)?d.res[k]:0,0,0,RES_MAX/RES_STEP));o.res[k]=n;left-=n}
   o.spd=inum(d.spd,1,1,2);
+  // питомцы и навыки; у сохранений до этапа 5 их нет, поэтому за прошлые победы выдаётся подарок
+  const fresh=!isObj(d.pets)&&o.chops>0,ch=Math.floor((o.stage-1)/CH);
+  o.eggs=inum(d.eggs,fresh?Math.min(10,Math.ceil(ch/2)+(o.rank>=2?1:0)):0,0,1e6);
+  o.fruit=inum(d.fruit,fresh&&o.rank>=2?Math.min(150,20+ch*5):0,0,big);
+  o.pity=inum(d.pity,0,0,PITY-1);o.pets={};o.skills={};
+  if(isObj(d.pets))for(const [id] of PETS){const v=d.pets[id];if(isObj(v))o.pets[id]={lv:inum(v.lv,1,1,PET_MAX),st:inum(v.st,1,1,STAR_MAX)}}
+  o.pet=o.pets[d.pet]?d.pet:null;
+  if(isObj(d.skills)){for(const [id] of SKILLS)if(d.skills[id]!==undefined)o.skills[id]=inum(d.skills[id],1,1,SK.max)}
+  else if(o.rank>=4)for(const id of ["whirl","breath","last"])o.skills[id]=1;
+  o.sk=[0,1,2].map(n=>Array.isArray(d.sk)&&o.skills[d.sk[n]]&&d.sk.indexOf(d.sk[n])===n?d.sk[n]:null);
+  o.news=d.news===true||(fresh&&o.rank>=2);
+  // два набора: вещи, питомец, навыки. Номер u связывает одну и ту же вещь в обоих наборах
+  o.kit=inum(d.kit,0,0,1);o.uid=inum(d.uid,0,0,big);
+  o.kits=[0,1].map(n=>{const k=Array.isArray(d.kits)?d.kits[n]:null;if(!isObj(k))return null;const g={};if(isObj(k.gear))for(const [id] of SLOTS){const i=cleanItem(k.gear[id],id);if(i)g[id]=i}return{gear:g,pet:o.pets[k.pet]?k.pet:null,sk:[0,1,2].map(m=>Array.isArray(k.sk)&&o.skills[k.sk[m]]&&k.sk.indexOf(k.sk[m])===m?k.sk[m]:null)}});
   // у сохранений до этапа 4 счётчиков нет: восстанавливаем их по прогрессу; q=-1 — зачесть всё сделанное
   const had=isObj(d.cnt),c=had?d.cnt:{},wore=Object.keys(o.gear).length,old4=o.rank>=2;
-  const guess={dis:Math.max(0,o.chops-12),wear:wore,fights:o.stage-1,auto:old4?o.chops:0,attr:0,fav:Array.isArray(d.fav)&&d.fav.length?1:0,sets:o.rank>=3?1:0,days:old4?1:0,chests:0};
+  const guess={dis:Math.max(0,o.chops-12),wear:wore,fights:o.stage-1,auto:old4?o.chops:0,attr:0,fav:Array.isArray(d.fav)&&d.fav.length?1:0,sets:o.rank>=3?1:0,days:old4?1:0,chests:0,eggs:0,fed:0,equip:0};
   o.cnt={};for(const k in guess)o.cnt[k]=inum(c[k],guess[k],0,big);
-  o.q=inum(d.q,o.chops>0?-1:0,-1,QUESTS.length);
+  // выполненные задания хранятся по именам, чтобы новые можно было вставлять в середину цепочки
+  const ids=QUESTS.map(qid),first=QUESTS.filter(q=>!q[5]).map(qid);
+  o.qd=Array.isArray(d.qd)?ids.filter(k=>d.qd.includes(k)):Number.isInteger(d.q)&&d.q>=0?first.slice(0,d.q):[];
+  o.old=d.old===true||(o.chops>0&&!Array.isArray(d.qd)&&!(Number.isInteger(d.q)&&d.q>=0));
   o.ach=Array.isArray(d.ach)?ACHS.map(a=>a[0]).filter(k=>d.ach.includes(k)):[];
   const y=isObj(d.day)?d.day:{},yb=isObj(y.base)?y.base:{};
   o.day={d:/^\d{4}-\d\d-\d\d$/.test(y.d)?y.d:"",base:{},got:DAILY.map((_,n)=>Array.isArray(y.got)&&y.got[n]===true),chest:y.chest===true};
@@ -293,7 +348,7 @@ const multiMax=()=>s.rank>=5?3:s.rank>=3?2:1;
 const multi=()=>Math.min(s.mul,multiMax());
 const unlockedAuto=()=>isOpen("auto");
 
-function heroStats(gear=s.gear){
+function heroStats(gear=s.gear,pet=s.pet,sk=s.sk){
   const o={atk:8+s.lvl*2,hp:80+s.lvl*14,def:2+s.lvl,agl:5+s.lvl,p:{},r:{}};
   for(const k of AK){o.p[k]=0;o.r[k]=s.res[k]*RES_STEP}
   for(const i of Object.values(gear)){
@@ -304,10 +359,16 @@ function heroStats(gear=s.gear){
   const m=1+s.rank*.08;
   for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]*m);
   for(const k of AK)o.p[k]=Math.min(75,Math.round(o.p[k]*10)/10);
+  o.pet=pet&&s.pets[pet]?{id:pet,...s.pets[pet]}:null;
+  o.sk=sk.map(id=>id&&s.skills[id]?{id,lv:s.skills[id]}:null);
   return o;
 }
 const resLeft=()=>Math.min(s.rank,6*RES_MAX/RES_STEP)-AK.reduce((a,k)=>a+s.res[k],0);
-const powerOf=o=>Math.round((o.atk*4+o.hp*.5+o.def*4+o.agl*2)*(1+AK.reduce((a,k)=>a+o.p[k],0)/220));
+const lerp=([a,b],u)=>a+(b-a)*u;
+const PET_TOP=petPow({lv:PET_MAX,st:STAR_MAX})-1;
+const petVal=o=>o.pet?lerp(petOf(o.pet.id)[6],(petPow(o.pet)-1)/PET_TOP):0;
+const skVal=o=>o.sk&&o.sk.length?o.sk.reduce((a,v)=>a+(v?lerp(skOf(v.id)[5],(v.lv-1)/(SK.max-1)):0),0)/o.sk.length:0; // пустая ячейка — пустой ход по кругу
+const powerOf=o=>Math.round((o.atk*4+o.hp*.5+o.def*4+o.agl*2)*(1+AK.reduce((a,k)=>a+o.p[k]*ATTR_P[k],0))*(1+petVal(o)+skVal(o)));
 const power=()=>powerOf(heroStats());
 const gain=i=>powerOf(heroStats({...s.gear,[i.slot]:i}))-power();
 
@@ -372,10 +433,11 @@ const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=M
 
 /* ===== БОЙ ===== */
 function enemy(n,guard){
-  const boss=!guard&&n%CH===0,l=n*.75+.6,easy=guard?1:EASY[n]||1,g=Math.min(.42+n*.052,4+n*.02)*(guard?1.12:boss?1.04:1)*easy;
+  const boss=!guard&&n%CH===0,l=n*.75+.6,easy=guard?1:EASY[n]||1,g=Math.min(.42+n*.052,4+n*.02)*(guard?1.12:boss?1.04:1)*easy*(1+Math.min(.1,Math.max(0,n-20)*.0013)); // последний множитель уравновешивает питомцев и навыки героя
   const o={atk:8+l*2+g*(14+l*7.5),hp:90+l*14+g*(120+l*56),def:2+l+g*(8+l*3.4),agl:5+l+g*(7+l*3.6),p:{},r:{}};
   for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]*easy);
   AK.forEach((k,i)=>{o.p[k]=i===n%6?Math.min(45,8+Math.round(n*.45)):0;o.r[k]=i===(n*5+2)%6?Math.min(40,5+Math.round(n*.5)):0});
+  o.sk=n>=ENEMY_SK?[{id:SKILLS[n%SKILLS.length][0],lv:Math.min(SK.max,1+Math.floor(n/60))}]:[];o.pet=null;
   o.boss=guard||boss;o.stage=n;o.guard=!!guard;
   if(guard){o.name="Страж прорыва";o.kind=4}
   else if(boss)[o.rule,o.kind,o.name]=BOSSES[chapOf(n)%BOSSES.length];
@@ -384,38 +446,72 @@ function enemy(n,guard){
 }
 // Бой идёт по событиям: экран показывает их по одному, а пропуск и советы прогоняют разом
 function* duel(A,B){
-  const f=FIGHT,F=[A,B].map(o=>({...o,max:o.hp,stun:false,safe:0,shield:1,dealt:0,cnt:Object.fromEntries(AK.map(k=>[k,0]))}));
-  const fire=(i,k,m=1)=>{const ok=Math.random()*100<Math.max(0,F[i].p[k]-F[1-i].r[k])*m;if(ok)F[i].cnt[k]++;return ok};
-  const ev=(on,text,o={})=>({on,text,hp:F.map(v=>Math.max(0,v.hp/v.max)),...o}); // on — над кем показать
-  const end=(win,round,limit=false)=>({win,round,limit,dealt:F.map(v=>Math.round(v.dealt)),cnt:F.map(v=>v.cnt),left:F.map(v=>Math.max(0,v.hp/v.max))});
+  const f=FIGHT,F=[A,B].map(o=>({...o,r:{...o.r},sk:o.sk||[],max:o.hp,stun:false,safe:0,shield:1,guard:0,guardN:0,en:o.sk&&o.sk.length?SK.start:0,turn:0,dbl:false,buff:{},burn:0,burnN:0,dealt:0,casts:0,petN:0,extra:0,cnt:Object.fromEntries(AK.map(k=>[k,0]))}));
+  const chance=(i,k)=>F[i].p[k]>0?Math.min(90,Math.max(0,F[i].p[k]-F[1-i].r[k])*(F[i].buff[k]>0?SK.buffX:1)):0;
+  const fire=(i,k,m=1)=>{const ok=Math.random()*100<chance(i,k)*m;if(ok)F[i].cnt[k]++;return ok};
+  const ev=(on,text,o={})=>({on,text,hp:F.map(v=>Math.max(0,v.hp/v.max)),en:F.map(v=>Math.min(1,v.en/SK.full)),...o}); // on — над кем показать
+  const end=(win,round,limit=false)=>({win,round,limit,dealt:F.map(v=>Math.round(v.dealt)),cnt:F.map(v=>v.cnt),casts:F.map(v=>v.casts),petN:F.map(v=>v.petN),extra:F.map(v=>Math.round(v.extra)),left:F.map(v=>Math.max(0,v.hp/v.max))});
   const quick=i=>Math.min(f.aglMax,Math.max(0,F[1-i].agl/F[i].agl-1)*f.aglGraze); // ловкий чаще уводит удар вскользь
-  function* hit(i,part,chain,isCounter){
+  const over=()=>F[0].hp<=0||F[1].hp<=0;
+  const base=(a,d)=>Math.max(a.atk*.15,a.atk-d.def)*f.power*d.shield*(d.guardN>0?1-d.guard:1)*rand(1-f.spread,1+f.spread);
+  const hurt=(i,dmg,extra)=>{const a=F[i],d=F[1-i],v=Math.min(d.hp,dmg);a.dealt+=v;if(extra)a.extra+=v;d.hp-=dmg};
+  // name задан у навыка: он может стать критом и лечить, но не вызывает серию, контрудар и оглушение
+  function* hit(i,part,chain,isCounter,name=""){
     const a=F[i],d=F[1-i],u=Math.random();
     const good=u<f.good,graze=!good&&u<f.good+f.graze+quick(i),dodge=fire(1-i,"dodge"),crit=fire(i,"crit");
     const rage=a.rule==="rage"&&a.hp<a.max*RULE_N.rageAt?RULE_N.rage:1;
-    const x=(good?f.goodX:graze?f.grazeX:1)*(dodge?f.dodgeX:1)*(crit?f.critX:1)*part*rage*d.shield*f.power;
-    const dmg=Math.max(1,Math.round(Math.max(a.atk*.15,a.atk-d.def)*x*rand(1-f.spread,1+f.spread)));
-    a.dealt+=Math.min(d.hp,dmg);d.hp-=dmg;
-    yield ev(1-i,(isCounter?"Ответ ":chain?"Серия ":"")+(crit?"Крит ":dodge?"Уклон ":good?"Точно ":graze?"Вскользь ":"")+"-"+num(dmg),{by:i,crit:crit||good,soft:dodge||graze});
+    const dmg=Math.max(1,Math.round(base(a,d)*(good?f.goodX:graze?f.grazeX:1)*(dodge?f.dodgeX:1)*(crit?f.critX:1)*part*rage));
+    hurt(i,dmg,name);if(!name)a.en+=SK.own;d.en+=SK.got;
+    yield ev(1-i,(name?name+" ":isCounter?"Ответ ":chain?"Серия ":"")+(crit?"Крит ":dodge?"Уклон ":name?"":good?"Точно ":graze?"Вскользь ":"")+"-"+num(dmg),{by:i,crit:crit||good,soft:dodge||graze,skill:!!name});
     if(d.hp<=0)return;
     if(fire(i,"vamp")){const h=Math.min(a.max-a.hp,dmg*f.vampX);a.hp+=h;if(h>=1)yield ev(i,"+"+num(Math.round(h)),{heal:true})}
     if(d.rule==="mirror"){const m=Math.max(1,Math.round(dmg*RULE_N.mirror));d.dealt+=Math.min(a.hp,m);a.hp-=m;yield ev(i,"Отражено -"+num(m),{soft:true});if(a.hp<=0)return}
+    if(name)return;
     if(!isCounter&&!d.stun&&!d.safe&&fire(i,"stun")){d.stun=true;yield ev(1-i,"Оглушение!",{note:true})}
-    if(!isCounter&&!d.stun&&fire(1-i,"counter")){yield* hit(1-i,f.counterX,0,true);if(a.hp<=0||d.hp<=0)return}
-    if(!isCounter&&chain<4&&fire(i,"combo",Math.pow(f.comboNext,chain)))yield* hit(i,f.comboX,chain+1,false);
+    if(!isCounter&&chain===0&&!d.stun&&fire(1-i,"counter")){yield* hit(1-i,f.counterX,0,true);if(over())return}
+    if(!isCounter&&chain<4){const dbl=a.dbl;a.dbl=false;if(fire(i,"combo",Math.pow(f.comboNext,chain)*(dbl?2:1)))yield* hit(i,f.comboX,chain+1,false)}
+  }
+  function* cast(i){
+    const a=F[i],d=F[1-i],v=a.sk[a.turn++%a.sk.length];a.en-=SK.full;
+    if(!v)return;
+    a.casts++;
+    const [id,,name,part]=skOf(v.id),m=skMul(v.lv);
+    if(id==="breath"){const h=Math.round((a.max-a.hp)*SK.heal*m);a.hp+=h;a.guard=SK.guard;a.guardN=SK.guardN;yield ev(i,name+" +"+num(h),{heal:true,skill:true});return}
+    if(id==="whirl")a.dbl=true;
+    if(SK_BUFF[id])a.buff[SK_BUFF[id]]=SK.buffN;
+    if(id==="tar")d.en=Math.max(0,d.en-SK.tar);
+    if(id==="burn"){d.burn=Math.max(a.atk*.15,a.atk-d.def)*f.power*SK.burn*m;d.burnN=SK.burnN}
+    yield* hit(i,(id==="last"&&d.hp<d.max*SK.lastAt?SK.lastX:part)*m,0,true,name);
+  }
+  function* petAct(i){
+    const a=F[i],d=F[1-i],q=petOf(a.pet.id),k=q[4],v=q[5]*petPow(a.pet),o={pet:i};a.petN++;
+    const bite=x=>{const n=Math.max(1,Math.round(base(a,d)*x));hurt(i,n,true);return n};
+    if(k==="dmg")yield ev(1-i,q[1]+" -"+num(bite(v)),o);
+    else if(k==="heal"){const h=Math.round(Math.min(a.max-a.hp,a.max*v));a.hp+=h;yield ev(i,q[1]+" +"+num(h),{...o,heal:true})}
+    else if(k==="shield"){a.guard=Math.min(.85,v);a.guardN=3;yield ev(i,q[1]+" Щит",{...o,note:true})}
+    else if(k==="stun"){d.stun=true;yield ev(1-i,q[1]+" Оглушение -"+num(bite(v)),o)}
+    else{for(const z of AK)d.r[z]-=v;yield ev(1-i,q[1]+" Слабость -"+num(bite(.8)),o)}
   }
   const order=A.agl>=B.agl?[0,1]:[1,0];
   F[order[1]].shield=1-f.shield;
+  if(F[order[1]].sk.length)F[order[1]].en+=SK.second[Math.floor(Math.random()*3)]; // и немного энергии, иначе первый навык решал бы бой
   yield ev(order[1],"Щит на 1-й раунд",{note:true});
+  const done=round=>F[0].hp<=0?end(false,round):F[1].hp<=0?end(true,round):null;
   for(let round=1;round<=f.rounds;round++){
     for(const i of order){
       if(F[i].stun){F[i].stun=false;F[i].safe=f.stunSafe;continue}
       if(F[i].safe)F[i].safe--;
+      if(F[i].sk.length&&F[i].en>=SK.full){yield* cast(i);if(over())return done(round)}
       yield* hit(i,1,0,false);
-      if(F[1].hp<=0&&F[0].hp>0)return end(true,round);
-      if(F[0].hp<=0)return end(false,round);
+      if(over())return done(round);
     }
     F[0].shield=F[1].shield=1;
+    for(const i of order){
+      const d=F[1-i];
+      if(d.burnN>0){d.burnN--;const n=Math.max(1,Math.round(d.burn*rand(.9,1.1)));hurt(i,n,true);yield ev(1-i,"🔥 -"+num(n),{soft:true});if(over())return done(round)}
+      if(F[i].pet&&round%PET_EVERY===0){yield* petAct(i);if(over())return done(round)}
+    }
+    for(const v of F){if(v.guardN>0)v.guardN--;for(const k in v.buff)if(v.buff[k]>0)v.buff[k]--}
     if(F[1].rule==="heal"&&round%RULE_N.healEvery===0){const h=Math.min(F[1].max-F[1].hp,F[1].max*RULE_N.heal);F[1].hp+=h;if(h>=1)yield ev(1,"+"+num(Math.round(h)),{heal:true})}
   }
   return end(F[0].hp/F[0].max>=F[1].hp/F[1].max,f.rounds,true); // время вышло: решает доля здоровья
@@ -446,41 +542,95 @@ function winTip(res){
   const k=AK.slice().sort((a,b)=>res.cnt[0][b]-res.cnt[0][a])[0];
   return res.cnt[0][k]?`Чаще всего сработало «${ATTR[k]}»: ×${res.cnt[0][k]}.`:"Боевые свойства не сработали. Они есть у вещей от «Отличной» и выше.";
 }
+const SCROLL=.12; // шанс свитка за победу
+// Свиток учит навыку, а повторный поднимает его уровень
+function learn(id=SKILLS[Math.floor(Math.random()*SKILLS.length)][0]){
+  const a=skOf(id),nm=a[1]+" "+a[2],lv=s.skills[id]||0;
+  if(lv>=SK.max){const c=500+s.stage*20;s.stones+=c;return nm+" уже на максимуме, +"+num(c)+"💎"}
+  s.skills[id]=lv+1;
+  return lv?nm+", уровень "+(lv+1):"новый навык "+nm;
+}
+function openEgg(){
+  if(s.eggs<1)return null;
+  s.eggs--;s.cnt.eggs++;
+  let q=0;
+  if(s.pity>=PITY-1)q=2;else{let u=Math.random()*100;while(q<2&&u>=PET_R[q][2])u-=PET_R[q++][2]}
+  s.pity=q===2?0:s.pity+1;
+  const l=PETS.filter(a=>a[3]===q),id=l[Math.floor(Math.random()*l.length)][0],p=s.pets[id];
+  let note="Новый питомец!";
+  if(!p){s.pets[id]={lv:1,st:1};if(!s.pet)s.pet=id}
+  else if(p.st<STAR_MAX){p.st++;note="Повтор: звезда "+p.st}
+  else{s.fruit+=40;note="Все звёзды собраны: +40🍏"}
+  save();return{id,note};
+}
+function feedPet(id,times=1){
+  const p=s.pets[id];let n=0;
+  while(p&&times-->0&&p.lv<PET_MAX&&s.fruit>=petCost(p.lv)){const c=petCost(p.lv);s.fruit-=c;s.cnt.fed+=c;p.lv++;n++}
+  if(n)save();return n;
+}
+function unfeedPet(id){const p=s.pets[id];if(!p||p.lv<2)return 0;const n=petSpent(p.lv);s.fruit+=n;p.lv=1;save();return n}
+// Наборы снаряжения. Активный лежит прямо в s.gear, s.pet и s.sk
+const packKit=()=>({gear:{...s.gear},pet:s.pet,sk:[...s.sk]});
+const kitAt=n=>n===s.kit?packKit():s.kits[n];
+const inOther=i=>{const k=s.kits[1-s.kit],o=k&&i.u&&k.gear[i.slot];return!!o&&o.u===i.u};
+const drop=i=>{if(i&&!inOther(i))dismantle(i)}; // вещь из второго набора не разбирается
+function switchKit(n){
+  if(n===s.kit)return;
+  for(const i of Object.values(s.gear))if(!i.u)i.u=++s.uid;
+  const now=packKit(),to=s.kits[n]||packKit();
+  s.kits[s.kit]=now;s.kit=n;s.gear={...to.gear};s.pet=to.pet;s.sk=[...to.sk];s.kits[n]=null;save();
+}
+function pullKit(){ // берёт из другого набора только то, что усиливает этот
+  const o=s.kits[1-s.kit];let n=0;if(!o)return 0;
+  for(const i of Object.values(o.gear)){const c=s.gear[i.slot];if(c&&c.u&&c.u===i.u)continue;if(!i.u)i.u=++s.uid;if(gain(i)>0){s.gear[i.slot]=i;drop(c);n++}}
+  save();return n;
+}
 function reward(guard){
   if(guard){
-    const m=multiMax(),shut=Object.keys(OPEN).filter(k=>!isOpen(k));s.rank++;s.peaches+=35;s.water+=2;levelUp();
-    return{text:"+35🍑 +2💧",extra:["Новый ранг: "+RANKS[Math.min(s.rank,RANKS.length-1)],"Предел уровня: "+cap(),multiMax()>m?"Открыта рубка ×"+multiMax():"",...shut.filter(isOpen).map(k=>"Открыто: "+OPEN[k].name)].filter(Boolean)};
+    const m=multiMax(),shut=Object.keys(OPEN).filter(k=>!isOpen(k));s.rank++;
+    if(s.rank===OPEN.pets.rank){s.eggs++;s.fruit+=10}
+    const gift=s.rank===OPEN.skills.rank?"Первый навык: "+learn():"";s.peaches+=35;s.water+=2;levelUp();
+    return{text:"+35🍑 +2💧",extra:["Новый ранг: "+RANKS[Math.min(s.rank,RANKS.length-1)],"Предел уровня: "+cap(),multiMax()>m?"Открыта рубка ×"+multiMax():"",gift,...shut.filter(isOpen).map(k=>"Открыто: "+OPEN[k].name)].filter(Boolean)};
   }
   const n=s.stage++,p=5+Math.min(10,Math.floor(n/8)),st=12+n*5,w=n%CH===5?1:0;
-  s.peaches+=p;s.stones+=st;s.water+=w;
-  const o={text:`+${p}🍑 +${num(st)}💎${w?" +"+w+"💧":""}`};
+  const fr=2+Math.floor(n/25);
+  s.peaches+=p;s.stones+=st;s.water+=w;s.fruit+=fr;
+  const o={text:`+${p}🍑 +${num(st)}💎${w?" +"+w+"💧":""}${isOpen("pets")?" +"+fr+"🍏":""}`};
+  if(isOpen("skills")&&Math.random()<SCROLL)o.scroll=learn();
   if(n%CH===0){ // сундук за главу: ресурсы и лучшая вещь из шести
-    const cs=40+n*8;s.peaches+=15;s.stones+=cs;s.water+=2;
+    const cs=40+n*8;s.peaches+=15;s.stones+=cs;s.water+=2;s.eggs++;
     let best=makeItem();for(let i=0;i<5;i++){const v=makeItem();if(rankOf(v)>rankOf(best))best=v}
     if(rankOf(best)>s.best){best.rec=true;s.best=rankOf(best)}
     s.queue.push(best);
-    o.chest=`+15🍑 +${num(cs)}💎 +2💧 и вещь: ${SLOTS.find(a=>a[0]===best.slot)[1]} <b style="color:${RAR[best.q][1]}">${rankName(rankOf(best))}</b>`;
+    o.chest=`+15🍑 +${num(cs)}💎 +2💧 +1🥚 и вещь: ${SLOTS.find(a=>a[0]===best.slot)[1]} <b style="color:${RAR[best.q][1]}">${rankName(rankOf(best))}</b>`;
   }
   return o;
 }
 
 /* ===== ЗАДАНИЯ ===== */
-const prizeText=([p,c,w])=>[p&&"+"+num(p)+"🍑",c&&"+"+num(c)+"💎",w&&"+"+w+"💧"].filter(Boolean).join(" ");
-const give=([p,c,w])=>{s.peaches+=p;s.stones+=c;s.water+=w};
-const questDone=()=>s.q>=0&&s.q<QUESTS.length&&METER[QUESTS[s.q][1]]()>=QUESTS[s.q][2];
-function claimQuest(){if(!questDone())return null;const z=QUESTS[s.q][3];give(z);s.q++;save();return z}
+const prizeText=([p,c,w,e,f])=>[p&&"+"+num(p)+"🍑",c&&"+"+num(c)+"💎",w&&"+"+w+"💧",e&&"+"+e+"🥚",f&&"+"+f+"🍏"].filter(Boolean).join(" ");
+const give=([p,c,w,e=0,f=0])=>{s.peaches+=p;s.stones+=c;s.water+=w;s.eggs+=e;s.fruit+=f};
+const questDone=()=>{const q=curQuest();return!!q&&METER[q[1]]()>=q[2]};
+function claimQuest(){if(!questDone())return null;const q=curQuest();give(q[3]);s.qd.push(qid(q));save();return q[3]}
 // Старое сохранение: всё уже сделанное засчитывается разом
 function catchUp(){
-  if(s.q>=0)return;
-  s.q=0;const sum=[0,0,0];let n=0,z;
-  const intro=["wear","res","auto","fav","days","sets"]; // обучающие шаги опытному игроку не нужны
-  while(s.q<QUESTS.length){
-    if((z=claimQuest())){z.forEach((v,i)=>sum[i]+=v);n++}
-    else if(s.rank>=2&&intro.includes(QUESTS[s.q][1]))s.q++;
-    else break;
+  let text="";
+  if(s.old){
+    s.old=false;const sum=[0,0,0,0,0];let n=0,z,q;
+    const intro=["wear","res","auto","fav","days","sets"]; // обучающие шаги опытному игроку не нужны
+    while((q=curQuest())){
+      if((z=claimQuest())){z.forEach((v,i)=>sum[i]+=v);n++}
+      else if(s.rank>=2&&intro.includes(q[1]))s.qd.push(qid(q));
+      else break;
+    }
+    if(n)text+=`<h2>📜 Задания</h2><p>Уже сделанное засчитано, заданий: <b>${n}</b>.</p><div class="delta up">${prizeText(sum)}</div><p>Следующее задание всегда видно над вещами. Дела на день и достижения — в 📋.</p>`;
+  }
+  if(s.news){
+    s.news=false;
+    text+=`<h2>🐾 Питомцы${s.rank>=4?" и навыки":""}</h2><p>Подарок за прошлые победы:</p><div class="delta up">${prizeText([0,0,0,s.eggs,s.fruit])}${s.rank>=4?"<br>"+Object.keys(s.skills).map(k=>skOf(k)[1]+" "+skOf(k)[2]).join(", "):""}</div><p>Открой их кнопками слева вверху.</p><p>Мощь теперь считается честно, по настоящим боям, поэтому число стало меньше. Герой не ослаб: у врагов оно пересчитано так же.</p>`;
   }
   save();
-  if(n)show("caught",`<h2>📜 Появились задания</h2><p>Ты уже многое сделал, поэтому сразу засчитано заданий: <b>${n}</b>.</p><div class="delta up">${prizeText(sum)}</div><p>Следующее задание всегда видно над вещами. Дела на день и достижения — в 📋.</p><div class="row"><button data-a="close" class="main">Отлично</button></div>`);
+  if(text)show("caught",text+'<div class="row"><button data-a="close" class="main">Отлично</button></div>');
 }
 // День меняется в полночь по часам телефона. Невзятые награды прошлого дня выдаются сами
 const dayKey=()=>{const d=new Date(Date.now()),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
@@ -488,9 +638,9 @@ const dayProg=n=>METER[DAILY[n][1]]()-s.day.base[DAILY[n][1]];
 const dayDone=n=>dayProg(n)>=DAILY[n][2];
 const chestReady=()=>!s.day.chest&&DAILY.every((_,n)=>dayDone(n));
 const dayLeft=()=>isOpen("day")&&(DAILY.some((_,n)=>dayDone(n)&&!s.day.got[n])||chestReady());
-const chestPrize=()=>[DAY_CHEST[0],Math.round(25*(3+s.lvl*.25)*(1+s.tree*.2)),DAY_CHEST[2]];
+const chestPrize=()=>[DAY_CHEST[0],Math.round(25*(3+s.lvl*.25)*(1+s.tree*.2)),DAY_CHEST[2],0,isOpen("pets")?DAY_CHEST[4]:0];
 function claimDay(n){if(s.day.got[n]||!dayDone(n))return;s.day.got[n]=true;s.cnt.days++;give([DAY_PEACH,0,0]);save()}
-function claimChest(){if(!chestReady())return;DAILY.forEach((_,n)=>claimDay(n));s.day.chest=true;s.cnt.chests++;give(chestPrize());save()}
+function claimChest(){if(!chestReady())return;DAILY.forEach((_,n)=>claimDay(n));s.day.chest=true;s.cnt.chests++;give(chestPrize());if(isOpen("skills"))tell("Свиток из сундука: "+learn());save()}
 function dayRoll(){
   const k=dayKey(),gap=s.day.d?(Date.parse(k)-Date.parse(s.day.d))/864e5:1;
   if(gap===0||gap===-1)return; // часы перевели чуть назад: второго дня не будет
@@ -516,6 +666,9 @@ function hud(){
   $("mul").style.display=multiMax()>1&&!battle?"flex":"none";
   html("mul",[1,2,3].slice(0,multiMax()).map(n=>`<button data-m="${n}" class="${n===multi()?"on":""}" aria-label="Рубить по ${n}">×${n}</button>`).join(""));
   html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":resLeft()>0?"Есть очки стойкости: нажми ⚔️ вверху":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  const side=[["pets","🐾",s.eggs>0,1],["skills","✨",s.sk.includes(null)&&Object.keys(s.skills).some(k=>!s.sk.includes(k)),2],["kits","🎒",false,4]].filter(a=>s.rank>=a[3]);
+  $("side").style.display=side.length&&!battle?"flex":"none";
+  html("side",side.map(([k,ic,on])=>`<button data-w="${k}" class="${isOpen(k)?on?"new":"":"no"}" aria-label="${OPEN[k].name}">${ic}</button>`).join(""));
   $("fx").style.display=battle?"flex":"none";
   if(battle)html("fx",[1,2].map(n=>`<button data-s="${n}" class="${s.spd===n?"on":""}" aria-label="Скорость ${n}">×${n}</button>`).join("")+(battle.skip?`<button data-s="0" aria-label="Пропустить бой">⏭</button>`:""));
   html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
@@ -531,8 +684,43 @@ function close(){open="";$("dlg").style.display="none";hud()}
 let tellId=0;
 function tell(t){msg=t;hud();clearTimeout(tellId);tellId=setTimeout(()=>{if(msg===t){msg="";hud()}},2600)}
 function pulse(id){const e=$(id);e.classList.remove("pulse");void e.offsetWidth;e.classList.add("pulse")}
+let petSel="";
+function showPets(sel,note=""){
+  petSel=sel||petSel||s.pet||Object.keys(s.pets)[0]||"hog";
+  const a=petOf(petSel),p=s.pets[petSel],pw=o=>PET_DO[a[4]](a[5]*petPow(o)),c=p&&p.lv<PET_MAX?petCost(p.lv):0,back=p?petSpent(p.lv):0;
+  show("pets",`<h2>🐾 Питомцы <small style="float:right">🍏 ${num(s.fruit)}</small></h2>
+  <button data-a="egg" class="${s.eggs?"main":""}" style="width:100%" ${s.eggs?"":"disabled"}>${s.eggs?"Открыть яйцо, осталось 🥚 "+s.eggs:"Яиц нет: их дают боссы глав и задания"}</button>
+  <p>${PET_R.map(q=>`<span style="color:${q[1]}">${q[0]} ${q[2]}%</span>`).join(", ")}. Сказочный точно выпадет не позже чем через ${PITY-s.pity}.</p>
+  ${note?`<div class="warn good">${note}</div>`:""}
+  <div class="pets">${PETS.map(q=>{const v=s.pets[q[0]];return`<button data-a="pet:${q[0]}" class="${v?"":"no"} ${q[0]===petSel?"on":""}" style="border-color:${PET_R[q[3]][1]}"><i>${q[1]}</i>${v?"ур. "+v.lv+" ✦"+v.st:"—"}${s.pet===q[0]?"<u>🐾</u>":""}</button>`}).join("")}</div>
+  <div class="it" style="border-color:${PET_R[a[3]][1]}"><b>${a[1]} ${a[2]}</b><span style="color:${PET_R[a[3]][1]}">${PET_R[a[3]][0]}</span>${p?", уровень "+p.lv+", ✦"+p.st:", ещё не найден"}<div class="at">Каждый ${PET_EVERY}-й раунд. ${pw(p||{lv:1,st:1})}</div>${c?`<div class="up">Уровень ${p.lv+1}: ${pw({lv:p.lv+1,st:p.st})}</div>`:""}</div>
+  ${p?`<div class="row"><button data-a="take" ${s.pet===petSel?"disabled":""}>${s.pet===petSel?"С тобой":"Взять"}</button><button data-a="feed" class="main" ${c&&s.fruit>=c?"":"disabled"}>${c?"Кормить "+c+"🍏":"Максимум"}</button><button data-a="feed10" ${c&&s.fruit>=c?"":"disabled"}>×10</button></div>`:""}
+  <div class="row"><button data-a="unfeed" ${back?"":"disabled"}>Вернуть ${back||""}🍏</button><button data-a="close">Закрыть</button></div>`);
+}
+let cell=-1;
+function showSkills(note=""){
+  const got=SKILLS.filter(a=>s.skills[a[0]]),no=SKILLS.filter(a=>!s.skills[a[0]]);
+  show("skills",`<h2>✨ Навыки</h2><p>В начале боя 50 энергии, удар даёт 20, полученный удар 10. На 100 срабатывает следующая ячейка по кругу. Пустая ячейка пропускает ход.</p>
+  <div class="cells">${s.sk.map((id,n)=>`<button data-a="cell:${n}" class="${cell===n?"on":""}">${n+1}<i>${id?skOf(id)[1]:"＋"}</i>${id?skOf(id)[2]:"пусто"}</button>`).join("")}</div>
+  <p>${note||(cell>=0?"Выбери навык для ячейки "+(cell+1):"Нажми навык, чтобы поставить или убрать")}. Свитки падают в боях, повторный поднимает уровень.</p>
+  ${got.map(a=>`<button data-a="sk:${a[0]}" class="sk ${s.sk.includes(a[0])?"on":""}"><i>${a[1]}</i><span>${a[2]}, ур. ${s.skills[a[0]]}${s.sk.includes(a[0])?" · ячейка "+(s.sk.indexOf(a[0])+1):""}<small>${skText(a[0],s.skills[a[0]])}</small></span></button>`).join("")}
+  ${no.map(a=>`<button class="sk" disabled><i>${a[1]}</i><span>${a[2]}<small>${skText(a[0],1)}</small></span></button>`).join("")}
+  <div class="row" style="position:sticky;bottom:-14px;background:var(--panel);padding:8px 0"><button data-a="close" class="main">Готово</button></div>`);
+}
+function putSkill(id){
+  const at=s.sk.indexOf(id);
+  if(at>=0&&(cell<0||cell===at)){s.sk[at]=null;cell=-1;save();return}
+  let n=cell>=0?cell:s.sk.indexOf(null);if(n<0)n=2;
+  if(at>=0)s.sk[at]=s.sk[n]; // навык уже стоит: меняем ячейки местами
+  s.sk[n]=id;cell=-1;s.cnt.equip=1;save();
+}
+const KIT_N=["Походы","Башня"];
+function showKits(note=""){
+  const box=n=>{const k=kitAt(n),on=n===s.kit;return`<div class="it" style="margin-top:8px;border-color:${on?"var(--main)":"var(--line)"}"><b>🎒 ${KIT_N[n]}${on?" · надет":""}</b>${k?`Мощь ${num(powerOf(heroStats(k.gear,k.pet,k.sk)))}<div>Питомец: ${k.pet?petOf(k.pet)[1]+" "+petOf(k.pet)[2]:"нет"}</div><div>Навыки: ${k.sk.map(id=>id?skOf(id)[1]:"—").join(" ")}</div>`:"Пока пустой. Сначала станет копией первого."}${on?"":`<div class="row" style="margin-top:8px"><button data-a="kit:${n}" class="main">Надеть</button></div>`}</div>`};
+  show("kits",`<h2>🎒 Наборы</h2><p>В наборе хранятся вещи, питомец и навыки. Новые вещи надеваются в тот набор, который сейчас на тебе. Башня откроется позже, а пока второй набор можно надевать и в походы.</p>${note?`<div class="warn good">${note}</div>`:""}${box(0)}${box(1)}<div class="row"><button data-a="pull" ${s.kits[1-s.kit]?"":"disabled"}>Взять лучшее из другого</button><button data-a="close">Закрыть</button></div>`);
+}
 function questHud(){
-  const all=s.q>=QUESTS.length,q=QUESTS[Math.max(0,s.q)],done=!all&&questDone();
+  const q=curQuest(),all=!q,done=questDone();
   $("quest").classList.toggle("done",done);
   html("quest",all?`📜 Все задания выполнены!<small>${isOpen("day")?"Дела на день: "+DAILY.filter((_,n)=>dayDone(n)).length+" из "+DAILY.length:""}</small>`:done?`✔ ${q[0]}<small>Забрать ${prizeText(q[3])}</small>`:`📜 ${q[0]}<small>${q[2]>1&&q[1]!=="best"?Math.min(q[2],METER[q[1]]())+" из "+num(q[2])+" · ":""}${prizeText(q[3])}</small>`);
   $("tasks").style.display=isOpen("day")?"":"none";
@@ -541,9 +729,10 @@ function questHud(){
 // Готовое задание отдаёт награду, а незаконченное ведёт туда, где его делают
 function questTap(){
   if(battle)return;
-  if(s.q>=QUESTS.length){afterSwing(()=>showTasks("day"));return}
+  const cq=curQuest();
+  if(!cq){afterSwing(()=>showTasks("day"));return}
   if(questDone()){const z=claimQuest();say(180,60,prizeText(z),"#fff");hud();return}
-  const go=QUESTS[s.q][4],cut=t=>{pulse("chop");tell(t)};
+  const go=cq[4],cut=t=>{pulse("chop");tell(t)};
   if(go==="chop")cut("Руби дерево: нажми или держи кнопку");
   else if(go==="fight")afterSwing(()=>showEnemy(true));
   else if(go==="tree")locked("tree")||afterSwing(showTree);
@@ -551,13 +740,15 @@ function questTap(){
   else if(go==="res")afterSwing(showRes);
   else if(go==="fav")afterSwing(showStats);
   else if(go==="filter")locked("sets")||afterSwing(showFilter);
+  else if(go==="pets")locked("pets")||afterSwing(()=>showPets());
+  else if(go==="skills")locked("skills")||afterSwing(()=>showSkills());
   else if(go==="day")afterSwing(()=>showTasks("day"));
   else if(go==="auto"&&!auto){pulse("auto");tell("Нажми «Авто»: слабые вещи разберутся сами")}
 }
 function showTasks(tab){
   const row=(ok,text,sub,btn)=>`<div class="task ${ok?"ok":""}"><span>${text}<small>${sub}</small></span>${btn}</div>`;
   const get=(a,on)=>`<button data-a="${a}" class="${on?"main":""}" ${on?"":"disabled"}>Забрать</button>`;
-  const day=DAILY.map((t,n)=>row(s.day.got[n],t[0],Math.min(t[2],dayProg(n))+" из "+t[2]+" · +"+DAY_PEACH+"🍑",s.day.got[n]?"✔":get("day:"+n,dayDone(n)))).join("")+row(s.day.chest,"🎁 Сундук дня","За все пять дел · "+prizeText(chestPrize()),s.day.chest?"✔":get("chest",chestReady()))+"<p>Новые дела в полночь. Пропустить день можно: ничего не пропадёт.</p>";
+  const day=DAILY.map((t,n)=>row(s.day.got[n],t[0],Math.min(t[2],dayProg(n))+" из "+t[2]+" · +"+DAY_PEACH+"🍑",s.day.got[n]?"✔":get("day:"+n,dayDone(n)))).join("")+row(s.day.chest,"🎁 Сундук дня","За все пять дел · "+prizeText(chestPrize())+(isOpen("skills")?" и свиток":""),s.day.chest?"✔":get("chest",chestReady()))+"<p>Новые дела в полночь. Пропустить день можно: ничего не пропадёт.</p>";
   const ready=achReady(),list=[...ready,...ACHS.filter(a=>!ready.includes(a)&&!s.ach.includes(a[0])),...ACHS.filter(a=>s.ach.includes(a[0]))];
   const ach=list.map(a=>{const got=s.ach.includes(a[0]);return row(got,a[1],(got||a[2]==="best"?"":num(Math.min(a[3],METER[a[2]]()))+" из "+num(a[3])+" · ")+prizeText(a[4]),got?"✔":get("ach:"+a[0],ready.includes(a)))}).join("");
   show("tasks",`<h2>📋 Дела</h2><div class="tabs" style="grid-template-columns:1fr 1fr"><button data-a="tab:day" class="${tab==="day"?"on":""}">На день${dayLeft()?" 🔴":""}</button><button data-a="tab:ach" class="${tab==="ach"?"on":""}">Достижения ${s.ach.length}/${ACHS.length}${ready.length?" 🔴":""}</button></div>${tab==="day"?day:ach}<div class="row" style="position:sticky;bottom:-14px;background:var(--panel);padding:8px 0"><button data-a="close" class="main">Закрыть</button></div>`);
@@ -591,7 +782,7 @@ function showItem(){
   ${diff.length?`<div class="diff">${diff.map(([k,d])=>`<span class="${d>0?"up":"down"}">${s.fav.includes(k)?"★ ":""}${ATTR[k]} ${d>0?"+":"−"}${pct(Math.abs(d))}</span>`).join("")}</div>`:""}
   ${lost.length?`<div class="warn">★ Пропадёт любимое: ${names(lost)}</div>`:got.length?`<div class="warn good">★ Появится любимое: ${names(got)}</div>`:""}
   <div class="row"><button data-a="junk" class="${tip==="junk"?"main":""}">Разобрать</button><button data-a="wear" id="wear" class="${tip==="wear"?"main":""}">${old&&old.lock?"🔒 ":""}Надеть</button></div>
-  ${old?"<p>Если надеть, старая вещь разберётся на опыт и камни.</p>":""}`);
+  ${old?`<p>${inOther(old)?"Старая вещь останется в другом наборе.":"Если надеть, старая вещь разберётся на опыт и камни."}</p>`:""}`);
 }
 function resolve(wear){
   const i=s.queue[0];if(!i||performance.now()-openedAt<200)return; // защита от случайного двойного нажатия
@@ -599,7 +790,7 @@ function resolve(wear){
   s.queue.shift();delete i.rec;
   if(run&&wear){run.worn++;if(run.best===i)run.bestWorn=true}
   if(wear)s.cnt.wear++;
-  if(wear){const old=s.gear[i.slot];s.gear[i.slot]=i;if(old)dismantle(old)}else dismantle(i);
+  if(wear){const old=s.gear[i.slot];s.gear[i.slot]=i;drop(old)}else dismantle(i);
   save();
   if(s.queue.length)showItem();else close();
 }
@@ -637,6 +828,7 @@ function showStats(){
   const o=heroStats();
   s.favSeen=true;
   show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><p>★ Любимые свойства, до двух. Вещи с ними отмечены звездой:</p><div class="chips">${AK.map(k=>`<button data-a="fav:${k}" class="${s.fav.includes(k)?"on":""}">${s.fav.includes(k)?"★ ":""}${ATTR[k]}</button>`).join("")}</div><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}</table><table><tr><th>Свойство</th><th>Шанс</th><th>Стойкость</th></tr>${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${pct(o.p[k])}</td><td>${o.r[k]}%</td></tr>`).join("")}</table>
+  ${o.pet||o.sk.some(v=>v)?`<p>К мощи: питомец +${pct(petVal(o)*100)}, навыки +${pct(skVal(o)*100)}</p>`:""}
   ${resLeft()>0?`<div class="row"><button data-a="res" class="main">Выбрать стойкость: ${resLeft()}</button></div>`:""}
   <details><summary>Что значат свойства</summary><p><b>Серия</b>: ещё один лёгкий удар. <b>Крит</b>: урон ×1,5. <b>Оглушение</b>: враг пропускает ход. <b>Уклонение</b>: удар почти вдвое слабее. <b>Контрудар</b>: ответ вполсилы. <b>Вампиризм</b>: лечит на 60% нанесённого урона. <b>Стойкость</b> вычитается из шанса врага. <b>Ловкость</b>: кто бьёт первым и чаще уходит вскользь.</p></details>
   <div class="row"><button data-a="close" class="main">Закрыть</button></div>`);
@@ -650,6 +842,7 @@ function showEnemy(simple=false){
   <p>${guard?"":"Бой "+((n-1)%CH+1)+" из "+CH+": "}${e.rule?"👑 ":""}${e.name}</p>
   ${e.rule?`<div class="warn">${RULES[e.rule][0]}. ${RULES[e.rule][1]}</div>`:""}
   <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Мощь</td><td class="${mp>=pw?"up":"down"}">${num(mp)}</td><td>${num(pw)}</td></tr>${BASE.map(([k,t])=>`<tr><td>${t}${k==="agl"?" (первый: "+(me.agl>=e.agl?"ты":"враг")+")":""}</td><td>${num(me[k])}</td><td>${num(e[k])}</td></tr>`).join("")}</table>
+  ${e.sk.length?`<p>Навык врага: <b class="at">${skOf(e.sk[0].id)[1]} ${skOf(e.sk[0].id)[2]}, ур. ${e.sk[0].lv}</b></p>`:""}
   <p>Приём врага: <b class="at">${ATTR[a]} ${e.p[a]}%</b>${me.r[a]?", твоя стойкость −"+me.r[a]+"%":""}</p><p>Стойкость врага: <b class="at">${ATTR[r]} −${e.r[r]}%</b> от твоего шанса</p>
   ${guard?`<p>Победа поднимет предел уровня до ${(s.rank+1)*10}${s.rank===0?" и откроет авторубку":s.rank===2?" и двойную рубку":s.rank===4?" и тройную рубку":""}.</p>`:n%CH===0?"<p>🎁 За победу: сундук главы с вещью.</p>":""}
   ${maxed()?`<div class="row"><button data-a="${guard?"plain":"guard"}">${guard?"⚔️ Обычный бой "+s.stage:"🔥 К прорыву"}</button></div>`:""}
@@ -659,13 +852,13 @@ const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
 function startFight(skip){
   const guard=maxed()&&!plain,e=enemy(guard?guardStage():s.stage,guard),me=heroStats();
   close();msg="";run=null;
-  battle={g:duel(me,e),me,e,guard,hp:[1,1],wait:.5,end:0,lunge:[0,0],skip:powerOf(me)>=powerOf(e)*SKIP_X};
+  battle={g:duel(me,e),me,e,guard,hp:[1,1],en:[0,0],petHit:0,wait:.5,end:0,lunge:[0,0],skip:powerOf(me)>=powerOf(e)*SKIP_X};
   if(skip)skipFight();
   hud();
 }
 function skipFight(){
   if(!battle||!battle.skip||battle.end)return;
-  let v;while(!(v=battle.g.next()).done)battle.hp=v.value.hp;
+  let v;while(!(v=battle.g.next()).done){battle.hp=v.value.hp;battle.en=v.value.en}
   finishBattle(v.value,true);
 }
 function finishBattle(res,fast){
@@ -677,17 +870,17 @@ function finishBattle(res,fast){
 function stepBattle(){
   const b=battle,r=b.g.next();
   if(r.done){finishBattle(r.value);return}
-  const v=r.value;b.hp=v.hp;
+  const v=r.value;b.hp=v.hp;b.en=v.en;if(v.pet===0)b.petHit=1;
   if(v.by!==undefined){b.lunge[v.by]=1;shake=v.soft?.4:1}
   const tx=v.on===1?258:112;for(const f of texts)if(Math.abs(f.x-tx)<40)f.y-=20; // прежние надписи поднимаются, чтобы не слипались
-  say(tx+rand(-8,8),150,v.text,v.heal?"#9dff8a":v.crit?"#ffe27a":v.note||v.soft?"#a9e6ff":"#fff");
+  say(tx+rand(-8,8),150,v.text,v.pet!==undefined?"#ffd0f0":v.skill&&!v.heal?"#dcb0ff":v.heal?"#9dff8a":v.crit?"#ffe27a":v.note||v.soft?"#a9e6ff":"#fff");
 }
 function showAfter(b){
   const v=b.res,g=b.gain,tip=v.win?(b.guard?"Выбери стойкость и расти дальше.":winTip(v)):advise(b.me,b.e,v).text,pc=x=>Math.round(x*100)+"%";
   const rows=AK.filter(k=>v.cnt[0][k]||v.cnt[1][k]).map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${v.cnt[0][k]||"—"}</td><td>${v.cnt[1][k]||"—"}</td></tr>`).join("");
   show("after",`<h2 class="${v.win?"up":"down"}">${v.win?"Победа!":"Поражение"}</h2><p>${b.e.name}, раундов: ${v.round}${v.limit?". Время вышло, решила доля здоровья":""}</p>
-  ${g?`<div class="delta">${g.text}</div>`:""}${g&&g.extra?`<p style="text-align:center">${g.extra.join(" · ")}</p>`:""}${g&&g.chest?`<div class="warn good">🎁 Сундук главы: ${g.chest}</div>`:""}
-  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Нанесено урона</td><td>${num(v.dealt[0])}</td><td>${num(v.dealt[1])}</td></tr><tr><td>Осталось здоровья</td><td>${pc(v.left[0])}</td><td>${pc(v.left[1])}</td></tr>${rows?`<tr><th>Сработало, раз</th><th></th><th></th></tr>${rows}`:""}</table>
+  ${g?`<div class="delta">${g.text}</div>`:""}${g&&g.extra?`<p style="text-align:center">${g.extra.join(" · ")}</p>`:""}${g&&g.chest?`<div class="warn good">🎁 Сундук главы: ${g.chest}</div>`:""}${g&&g.scroll?`<div class="warn good">📜 Свиток: ${g.scroll}</div>`:""}
+  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Нанесено урона</td><td>${num(v.dealt[0])}</td><td>${num(v.dealt[1])}</td></tr><tr><td>Осталось здоровья</td><td>${pc(v.left[0])}</td><td>${pc(v.left[1])}</td></tr>${v.casts[0]+v.casts[1]+v.petN[0]?`<tr><td>Навыки, раз</td><td>${v.casts[0]||"—"}</td><td>${v.casts[1]||"—"}</td></tr>${v.petN[0]?`<tr><td>Питомец, раз</td><td>${v.petN[0]}</td><td>—</td></tr>`:""}<tr><td>Урон от них</td><td>${num(v.extra[0])}</td><td>${num(v.extra[1])}</td></tr>`:""}${rows?`<tr><th>Сработало, раз</th><th></th><th></th></tr>${rows}`:""}</table>
   <div class="tip">💡 ${tip}</div>
   <div class="row"><button data-a="close" class="${v.win&&!b.guard?"":"main"}">Хорошо</button>${b.guard&&v.win?"":`<button data-a="next" class="${v.win?"main":""}">${v.win?"Дальше":"Ещё раз"}</button>`}</div>`);
   if(b.guard&&v.win)later=showRes;
@@ -742,6 +935,15 @@ $("card").addEventListener("click",e=>{
   else if(a.startsWith("day:")){claimDay(+a.slice(4));showTasks("day");hud()}
   else if(a==="chest"){claimChest();showTasks("day");hud()}
   else if(a.startsWith("ach:")){claimAch(a.slice(4));showTasks("ach");hud()}
+  else if(a==="egg"){const o=openEgg();if(o)showPets(o.id,petOf(o.id)[1]+" "+petOf(o.id)[2]+". "+o.note);hud()}
+  else if(a.startsWith("pet:"))showPets(a.slice(4));
+  else if(a==="take"){s.pet=petSel;save();showPets();hud()}
+  else if(a==="feed"||a==="feed10"){feedPet(petSel,a==="feed"?1:10);showPets();hud()}
+  else if(a==="unfeed"){const n=unfeedPet(petSel);showPets(petSel,"Вернулось "+n+"🍏. Их можно вложить в другого зверя.");hud()}
+  else if(a.startsWith("cell:")){const n=+a.slice(5);cell=cell===n?-1:n;showSkills()}
+  else if(a.startsWith("sk:")){putSkill(a.slice(3));showSkills();hud()}
+  else if(a.startsWith("kit:")){switchKit(+a.slice(4));showKits("Надет набор «"+KIT_N[s.kit]+"».");hud()}
+  else if(a==="pull"){const n=pullKit();showKits(n?"Взято вещей: "+n+".":"В другом наборе нет вещей лучше этих.");hud()}
   else if(a==="copy")copyCode();
   else if(a==="paste")pasteCode();
   else if(a==="menu"){resetStep=0;incoming=null;showMenu()}
@@ -767,13 +969,14 @@ $("slots").addEventListener("click",e=>{
 });
 // окна и бои ждут конца замаха, чтобы вещь не выпала посреди них
 function afterSwing(f){if(battle||s.queue.length)return;auto=false;msg=runShort();run=null;reportDue="";later=f;hud()}
-const locked=k=>{if(isOpen(k))return false;tell("Чтобы открыть "+OPEN[k].name.replace("авторубка","авторубку")+": "+needOf(k)+(k==="tree"?", осталось "+(10-s.chops):""));return true};
+const locked=k=>{if(isOpen(k))return false;tell("Чтобы открыть "+(OPEN[k].acc||OPEN[k].name.replace("авторубка","авторубку"))+": "+needOf(k)+(k==="tree"?", осталось "+(10-s.chops):""));return true};
 $("tree").onclick=()=>locked("tree")||afterSwing(showTree);
 $("filter").onclick=()=>locked("auto")||afterSwing(showFilter);
 $("quest").onclick=()=>questTap();
 $("tasks").onclick=()=>afterSwing(()=>showTasks(dayLeft()||!achReady().length?"day":"ach"));
 $("powerBtn").onclick=()=>afterSwing(showStats);
 $("fight").onclick=()=>afterSwing(()=>showEnemy());
+$("side").addEventListener("click",e=>{const b=e.target.closest("[data-w]");if(!b)return;const k=b.dataset.w;if(locked(k))return;afterSwing(()=>{cell=-1;({pets:()=>showPets(),skills:()=>showSkills(),kits:()=>showKits()})[k]()})});
 $("fx").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(!b||!battle)return;const n=+b.dataset.s;if(n){s.spd=n;save();hud()}else skipFight()});
 $("menu").onclick=()=>afterSwing(()=>{resetStep=0;showMenu()});
 $("mul").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b){s.mul=+b.dataset.m;save();hud()}});
@@ -803,6 +1006,7 @@ function impact(){
   s.peaches-=n;s.chops+=n;if(auto){s.cnt.auto+=n;if(run)run.chops+=n}shake=1;stop=.05;
   for(let k=0;k<12;k++)bits.push({x:226,y:205,vx:rand(-170,-20),vy:rand(-190,-40),life:.8,c:k%2?"#e3b27a":"#b27a48"});
   for(let k=0;k<5;k++)bits.push({x:rand(200,320),y:rand(60,120),vx:rand(-20,20),vy:10,life:1.2,c:"#7fbf5c"});
+  const junk=[];
   for(let k=0;k<n;k++){
     const i=makeItem(),rare=i.q>=4;
     if(Object.keys(i.at).length)s.cnt.attr++;
@@ -812,8 +1016,9 @@ function impact(){
     // свет есть у каждой редкой вещи, пауза — только если её покажут игроку
     drops.push({x:rand(225,285),y:90,vy:0,life:(auto||held?.4:.6)+(rare&&keep?.6:0),i,rare});
     if(i.rec)say(240,55,"Рекорд: "+rankName(rankOf(i))+"!",RAR[i.q][1]);
-    if(keep){s.queue.push(i);if(held)holdAt=0}else{delete i.rec;dismantle(i)}
+    if(keep){s.queue.push(i);if(held)holdAt=0}else{delete i.rec;junk.push(i)}
   }
+  junk.forEach(dismantle); // разбираем после оценки всех вещей: новый уровень посреди удара менял бы сравнение
   if(s.stones>st)say(262,205,"+"+num(s.stones-st)+"💎","#bfe9ff");
   save();hud();
 }
@@ -904,6 +1109,20 @@ function drawHero(t){
   if(s.gear.ring)ball(4,-14,2.5,col("ring"));
   x.restore();
 }
+// питомцы; ноги в точке (px,py), смотрят вправо
+function drawPet(id,t,px,py,z){
+  x.save();x.translate(px,py-Math.abs(Math.sin(t*3+1))*3);x.scale(z,z);
+  const eye=(a,b,q=3)=>{ball(a,b,q,"#1b1b1b");ball(a+1,b-1,q*.35,"#fff")};
+  if(id==="hog"){for(let i=0;i<9;i++){x.save();x.translate(-4,-14);x.rotate(-2.5+i*.32);poly("#5d4a3e",-5,-12,0,-27,5,-12);x.restore()}oval(-2,-13,19,13,"#7a6352");oval(12,-11,11,9,"#e8cda8");ball(23,-11,2.6,"#222");eye(13,-14)}
+  else if(id==="frog"){oval(0,-11,19,12,"#6cbf4f");ball(-6,-23,6,"#6cbf4f");ball(9,-23,6,"#6cbf4f");oval(3,-7,13,6,"#d6efad");eye(-5,-24);eye(10,-24);oval(-15,-3,8,4,"#569c3f");oval(14,-3,8,4,"#569c3f")}
+  else if(id==="beaver"){oval(-22,-7,13,6,"#5a3c28",.25);oval(0,-15,17,16,"#96643c");oval(4,-10,11,11,"#c79a6b");ball(7,-31,12,"#96643c");ball(-1,-41,4,"#96643c");ball(14,-41,4,"#96643c");eye(6,-33);eye(15,-33);box(10,-27,6,7,"#fff",1)}
+  else if(id==="owl"){const f=Math.sin(t*9)*.25;oval(-15,-22,7,14,"#7d5a3c",.4+f);oval(0,-21,16,20,"#a57b52");oval(3,-15,10,12,"#ead3ae");poly("#a57b52",-12,-34,-11,-47,-2,-38);poly("#a57b52",12,-34,13,-47,4,-38);ball(-3,-31,7,"#fff");ball(10,-31,7,"#fff");eye(-2,-31,3.4);eye(10,-31,3.4);poly("#f2b632",1,-27,7,-27,4,-21)}
+  else if(id==="turtle"){oval(18,-13,9,8,"#8fc77a");eye(21,-15,2.4);box(-14,-7,9,8,"#7bb067",3);box(6,-7,9,8,"#7bb067",3);x.fillStyle="#3f7f6a";x.beginPath();x.arc(0,-7,20,Math.PI,0);x.fill();for(const a of [-10,0,10])oval(a,-15+Math.abs(a)*.25,4,4,"#6fc0a0")}
+  else if(id==="wolf"){oval(-20,-18,12,5,"#6e7c92",-.6);oval(-2,-14,17,11,"#8896ad");box(-14,-8,6,9,"#6e7c92",2);box(6,-8,6,9,"#6e7c92",2);ball(12,-26,11,"#8896ad");poly("#8896ad",3,-32,4,-45,12,-36);poly("#8896ad",13,-36,20,-45,21,-31);oval(19,-22,8,5,"#dfe6ef");ball(26,-23,2.4,"#222");eye(13,-28)}
+  else if(id==="fox"){const f=Math.sin(t*4)*4;poly("#ff9a3c",-12,-14,-34,-22+f,-28,-34+f,-10,-22);poly("#ffe08a",-28,-26+f,-36,-32+f,-28,-36+f);oval(-1,-14,16,11,"#f27a2a");box(-12,-8,6,9,"#5b3420",2);box(6,-8,6,9,"#5b3420",2);ball(12,-26,11,"#f27a2a");poly("#f27a2a",3,-32,3,-46,12,-36);poly("#f27a2a",13,-36,21,-46,21,-31);oval(18,-21,8,5,"#fff");ball(25,-22,2.4,"#222");eye(13,-28);for(let i=0;i<3;i++)ball(-30+i*4+Math.sin(t*5+i)*3,-38-((t*20+i*9)%16),2,"#ffd34d")}
+  else{oval(-3,-20,17,11,"#a9784c");for(const a of [-14,-6,4,10])box(a,-14,4,15,"#8a5f3a",1);ball(14,-37,9,"#a9784c");oval(21,-34,6,4,"#d9b48a");eye(14,-39);x.strokeStyle="#6fbf6a";x.lineWidth=3;x.beginPath();x.moveTo(10,-45);x.lineTo(4,-60);x.moveTo(7,-53);x.lineTo(-3,-56);x.moveTo(17,-45);x.lineTo(23,-60);x.moveTo(20,-53);x.lineTo(30,-56);x.stroke();for(const [a,b] of [[4,-61],[-4,-57],[23,-61],[31,-57]])ball(a,b,3,"#8fe07a")}
+  x.restore();
+}
 function drawEnemy(t){
   const e=battle.e,L=battle.lunge[1],k=e.boss?1.4:1.05,dead=battle.hp[1]<=0;
   x.save();x.translate(265-Math.sin(L*Math.PI)*70+(shake>0?Math.sin(t*60)*shake*2:0),250);
@@ -935,6 +1154,7 @@ function frame(now){
   }
   shake=Math.max(0,shake-dt*4);glow=Math.max(0,glow-dt);
   if(battle){
+    battle.petHit=Math.max(0,battle.petHit-dt*2.4*s.spd);
     battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4*s.spd));
     if(battle.end){if((battle.end-=dt)<=0){const b=battle;battle=null;hud();showAfter(b)}}
     else if((battle.wait-=dt*s.spd)<=0){battle.wait=.42;stepBattle()}
@@ -962,10 +1182,18 @@ function frame(now){
   if(bm[8]==="fly")for(let i=0;i<12;i++){x.globalAlpha=.4+Math.sin(t*3+i*2)*.4;ball((i*67)%420-30+Math.sin(t*.7+i)*20,150+(i*31)%90,2.6,"#e8ff8a")}
   x.globalAlpha=1;
   if(battle)drawEnemy(t);else drawTree(t);
-  drawHero(t);
+  if(s.pet){ // рядом с героем, а на низком экране — у него на спине, чтобы не прятался за кнопками
+    const ride=!battle&&k<.8,h=battle?Math.sin(battle.petHit*Math.PI):0;
+    if(!ride)drawPet(s.pet,t,(battle?38:78)+h*60,250-h*34,1);
+    drawHero(t);
+    if(ride)drawPet(s.pet,t,132,192,.72);
+  }else drawHero(t);
   if(battle){
     const bar=(a,v,c)=>{box(a,266,130,13,"#17231f",7);if(v>0)box(a+2,268,126*v,9,c,4)};
     bar(30,battle.hp[0],"#8fd46a");bar(200,battle.hp[1],"#f2545b");
+    const energy=(a,v)=>{box(a,281,130,6,"#17231f",3);if(v>0)box(a+1,282,128*v,4,v>=1?"#f3dcff":"#a975ff",2)};
+    if(battle.me.sk.some(v=>v))energy(30,battle.en[0]);
+    if(battle.e.sk.length)energy(200,battle.en[1]);
   }
   bits=bits.filter(b=>(b.life-=dt)>0);
   for(const b of bits){b.vy+=430*dt;b.x+=b.vx*dt;b.y=Math.min(247,b.y+b.vy*dt);box(b.x,b.y,7,5,b.c,2)}
