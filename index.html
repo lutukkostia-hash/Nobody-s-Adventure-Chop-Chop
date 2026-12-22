@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Персиковый лесоруб</title>
-<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 10 редкостей, улучшение дерева до 20 уровня, авторубка с наборами фильтров, прорывы, главы с боссами и разбор боёв. 40 заданий, дела на день и достижения подсказывают, что делать дальше.">
+<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 10 редкостей, улучшение дерева до 40 уровня, авторубка с наборами фильтров, прорывы, главы с боссами и разбор боёв. 40 заданий, дела на день и достижения подсказывают, что делать дальше.">
 <style>
 :root{--bg:#17231f;--panel:#22332c;--cell:#2e4239;--line:#4a6156;--text:#fdf6e3;--dim:#b5c7bb;--main:#ff9a62;--ink:#33160a}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -121,19 +121,31 @@ const SLOTS=[
  ["ring","💍","Кольцо",1.8,.5,.3,.5],["charm","📿","Амулет",1.2,1,.3,.7],["lamp","🏮","Фонарь",1.2,.7,.5,1]];
 // редкость: [название, цвет, множитель]
 const RAR=[["Простой","#aeb6b1",1],["Крепкий","#74c95f",1.25],["Хороший","#55a5f5",1.55],["Отличный","#b579f0",1.95],["Редкий","#f79a3e",2.5],["Эпический","#f2545b",3.2],["Уникальный","#f5d143",4.1],["Превосходный","#48dcd8",5.3],["Идеальный","#ff8fd0",7],["Древний","#c8ff45",8.5]];
-const ANCIENT=9,STAR_ADD=.5,STAR_CH=[.5,.25,.14,.08,.03]; // звёзды «Древнего»: прибавка силы и шансы 1–5
+const ANCIENT=9,STAR_ADD=.5,STAR_A=[.5,.25,.14,.08,.03],STAR_B=[.08,.17,.25,.28,.22]; // звёзды «Древнего»: прибавка силы, шансы 1–5 звёзд до 20 уровня дерева и на 40-м
 const ATTR={combo:"Серия",crit:"Крит",stun:"Оглушение",dodge:"Уклонение",counter:"Контрудар",vamp:"Вампиризм"};
 const AK=Object.keys(ATTR);
 const RANKS=["Новичок","Подмастерье","Лесоруб","Мастер","Знаток рощи","Страж леса","Хозяин чащи","Друг древа","Легенда"];
-const TREE_MAX=20;
+const TREE_MAX=40;
 const HR=3600;
-// рост дерева: [камни, секунды] для перехода 1→2, 2→3 … 19→20
-const TREE_UP=[[45,10],[90,30],[170,60],[335,180],[650,300],[1270,600],[2475,900],[4825,1800],[9400,1.5*HR],[18000,3*HR],[30000,7*HR],[45000,8*HR],[70000,13*HR],[110000,17*HR],[160000,21*HR],[230000,23*HR],[330000,25*HR],[460000,29*HR],[640000,29*HR]];
-const TREE_LOOK=[5,10,15,20]; // уровни, на которых меняется облик
+// цены и время роста из таблицы оригинала: [камни, [дни, часы, минуты, секунды]] для перехода 1→2, 2→3 … 39→40
+const TREE_UP=[[150,[0,0,5]],[600,[0,0,15]],[4500,[0,0,30]],[12000,[0,0,45]],[20000,[0,2,46]],
+ [37500,[0,5,33]],[60000,[0,11,6]],[120000,[0,22,13,20]],[200000,[1,14,53]],[300000,[2,18,40]],
+ [500000,[5,18,53]],[800000,[9,6,13]],[1400000,[16,4,53]],[2200000,[23,3,33]],[3000000,[28,22,26]],
+ [3500000,[30,2,13]],[4000000,[31,6,0]],[4500000,[32,9,46]],[5000000,[33,13,33]],[5500000,[34,17,20]],
+ [6000000,[35,21,6]],[6500000,[37,0,53]],[7000000,[38,4,40]],[7500000,[39,8,26]],[8000000,[40,12,13]],
+ [8500000,[41,16,0]],[9000000,[42,19,46]],[9500000,[43,23,33]],[10000000,[45,3,20]],[10500000,[46,7,6]],
+ [11000000,[47,10,53]],[11500000,[48,14,40]],[12000000,[49,18,26]],[12500000,[50,22,13]],[13000000,[52,2,0]],
+ [13500000,[53,5,46]],[14000000,[54,9,33]],[14500000,[55,13,20]],[15000000,[56,17,6]]];
+const TREE_TIME=1/30; // во сколько раз наше время короче оригинального: одна настройка на всю таблицу
+const WATER_PART=.5; // какую часть роста одного уровня можно убрать водой
+// сколько камней в среднем даёт разбор одной вещи при уровне дерева 1–40; от этого числа зависят и бои, сад, башня, задания
+const STONE=[14,22,70,120,150,185,210,235,260,290,340,420,520,630,740,840,930,1020,1110,1200,1270,1330,1390,1450,1510,1580,1650,1730,1810,1880,1950,2010,2070,2130,2190,2240,2290,2340,2390,2440];
+const STONE_WIN=6,STONE_BOSS=15,STONE_BED=30,STONE_DAY=25; // камни за победу, босса, грядку и сундук дня — в «вещах»
+const TREE_LOOK=[5,10,15,20,25,30,35,40]; // уровни, на которых меняется облик
 const FSETS=[["📈","Рост мощи"],["★","Моя сборка"],["💠","Только редкое"]];
 const FDEF=[{q:0,at:[],fav:false,better:true,keep:0},{q:3,at:[],fav:true,better:true,keep:0},{q:5,at:[],fav:false,better:true,keep:0}];
 // Бой. Числа подобраны так, что 30% любого свойства при равной мощи дают 75–85% побед
-const FIGHT={rounds:15,power:1.4,spread:.2,good:.25,goodX:1.7,graze:.25,grazeX:.4,aglGraze:.3,aglMax:.15,shield:.45,critX:1.5,comboX:.4,comboNext:.6,counterX:.5,vampX:.6,dodgeX:.55,stunSafe:4};
+const FIGHT={rounds:15,power:1.4,spread:.2,good:.25,goodX:1.7,graze:.25,grazeX:.4,aglGraze:.35,aglMax:.18,shield:.45,critX:1.5,comboX:.4,comboNext:.6,counterX:.5,vampX:.6,dodgeX:.55,stunSafe:4};
 // сколько мощи даёт 1% свойства: измерено боями (раньше мощь завышала свойства почти втрое)
 const ATTR_P={combo:.0015,crit:.00138,stun:.0012,dodge:.00148,counter:.00125,vamp:.0015};
 const RES_STEP=3,RES_MAX=45,SKIP_X=1.5;
@@ -177,9 +189,8 @@ const BED_PEACH=[.17,.27,.42,.62,.9]; // доля от запаса персик
 const PEACH_MIN=2; // столько грядок с персиками есть всегда
 const BED_X=[1,1.7,3,5.2,9],BED_WX=[1,1.6,2.6,4.2,7],BED_FRUIT=[4,7,12,20,35],BED_EGG=[1,1,1,2,3];
 const HOGS=[[5,2],[7,3],[9,4],[12,5],[15,6]]; // прорыв → сколько ежей
-// урожай грядки 1 уровня по уровню дерева (1–40): камни и вода
-const GAR_STONE=[4,5,6,8,12,18,30,55,95,170,290,430,650,980,1400,1950,2700,3700,5000,6500, 8000,9600,11300,13100,15000,17000,19100,21300,23600,26000,28500,31100,33800,36600,39500,42500,45600,48800,52100,55500];
-const GAR_WATER=[.5,.5,.5,.5,.5,.5,.5,.6,.6,.7,.7,.8,.8,.9,.9,1,1,1.1,1.1,1.2, 1.3,1.4,1.5,1.6,1.7,1.8,1.9,2,2.1,2.2,2.3,2.4,2.5,2.6,2.7,2.8,2.9,3,3.1,3.2];
+// вода с грядки 1 уровня по уровню дерева (1–40); камни берутся из таблицы STONE
+const GAR_WATER=[0.8,0.8,0.8,0.8,0.8,0.8,0.8,1,1,1.2,1.2,1.4,1.4,1.5,1.5,1.7,1.7,1.9,1.9,2,2.1,2.2,2.3,2.3,2.4,2.4,2.4,2.4,2.4,2.4,2.4,2.3,2.3,2.2,2.1,2,1.9,1.8,1.7,1.5];
 // ===== Башня =====
 const TOW={tries:2,easy:1.35,back:20,step:10,ease:.72,grow:1.075}; // попыток в день, отступ от рекорда, лёгкий этаж (во сколько раз герой сильнее), усиление раз в столько этажей, сила врагов и её рост за 10 этажей
 const BUFFS=[["atk","🗡️","Острый топор","Атака +12%",o=>{o.atk*=1.12}],["hp","❤️","Крепкое сердце","Здоровье +15%",o=>{o.hp*=1.15}],["def","🧱","Дубовая кора","Защита +20%",o=>{o.def*=1.2}],
@@ -187,11 +198,11 @@ const BUFFS=[["atk","🗡️","Острый топор","Атака +12%",o=>{o.
 ["en","🔋","Разгон","В начале боя +25 энергии",o=>{o.en0+=25}],["regen","🌿","Привал","После победы лечит 4%",o=>{o.regen+=.04}],["heal","🧪","Настой","Сразу лечит 40% здоровья",()=>{}]];
 const TOW_B=["Башня","#3a3f5c","#8f86a8","#ffe9b0","#4a4f6e","#5a5672","#4d4860","#7a7394","star"];
 const BUFF_MAX={crit:4,vamp:4,dodge:4,en:3,regen:4}; // больше стольких одинаковых не предлагается
-const towPrize=f=>[f<1?0:8+Math.min(40,Math.floor(f*.35)),f*25+Math.round(f*f*1.5),f<1?0:1+Math.floor(f/50),Math.floor(f/30),f<1?0:4+Math.floor(f*.3)];
+const towPrize=f=>[f<1?0:8+Math.min(40,Math.floor(f*.35)),f<1?0:stones(10+f*.5),f<1?0:1+Math.floor(f/50),Math.floor(f/30),f<1?0:4+Math.floor(f*.3)];
 // ===== Большой зверь =====
 const BEAST={tries:3,rounds:10,hp:1e13,atk:.75};
 const beastTier=d=>d<100?0:Math.floor(Math.log2(d/100))+1; // каждая ступень — вдвое больше урона
-const beastPrize=d=>{const t=beastTier(d);return[0,t*t*12+t*20,0,0,2+t]};
+const beastPrize=d=>{const t=beastTier(d);return[0,stones(3+t*1.5),0,0,2+t]};
 // Порядок открытий: [условие, текст]. У систем будущих этапов ready:false — их кнопок в игре нет совсем
 const OPEN={
  tree:{on:()=>s.chops>=10||s.tree>1,need:"10 ударов",name:"улучшение дерева"},
@@ -205,70 +216,70 @@ const METER={chops:()=>s.chops,wins:()=>s.stage-1,lvl:()=>s.lvl,rank:()=>s.rank,
  dis:()=>s.cnt.dis,wear:()=>s.cnt.wear,fights:()=>s.cnt.fights,auto:()=>s.cnt.auto,attr:()=>s.cnt.attr,fav:()=>s.cnt.fav,sets:()=>s.cnt.sets,days:()=>s.cnt.days,chests:()=>s.cnt.chests,
  sent:()=>s.cnt.sent,crops:()=>s.cnt.crops,floor:()=>s.tow.max,beast:()=>s.cnt.beast,
  eggs:()=>s.cnt.eggs,fed:()=>s.cnt.fed,equip:()=>s.cnt.equip,skn:()=>Object.keys(s.skills).length,sklv:()=>Math.max(0,...Object.values(s.skills))};
-// Главная цепочка: [текст, счётчик, цель, [персики, камни, вода, яйца, плоды], куда ведёт, 1 — добавлено на этапе 5]
+// Главная цепочка: [текст, счётчик, цель, [персики, камни в «вещах» (см. STONE), вода, яйца, плоды], куда ведёт, 1 — добавлено на этапе 5]
 const QUESTS=[
 ["Сруби дерево 1 раз","chops",1,[5,0,0],"chop"],
-["Надень вещь","wear",1,[0,10,0],"chop"],
-["Заполни 4 слота вещами","slots",4,[0,15,0],"chop"],
+["Надень вещь","wear",1,[0,5,0],"chop"],
+["Заполни 4 слота вещами","slots",4,[0,6,0],"chop"],
 ["Победи в 1-м бою","wins",1,[5,0,0],"fight"],
 ["Сруби 10 раз: откроется рост дерева","chops",10,[5,0,0],"chop"],
 ["Улучши дерево до 2 уровня","tree",2,[5,0,1],"tree"],
-["Победи в 3-м бою","wins",3,[5,20,0],"fight"],
-["Заполни 8 слотов вещами","slots",8,[5,20,0],"chop"],
+["Победи в 3-м бою","wins",3,[5,7,0],"fight"],
+["Заполни 8 слотов вещами","slots",8,[5,7,0],"chop"],
 ["Улучши дерево до 3 уровня","tree",3,[5,0,0],"tree"],
 ["Дойди до 5 уровня","lvl",5,[10,0,0],"chop"],
-["Соверши 1-й прорыв: победи стража","rank",1,[10,50,1],"rank"],
-["Выбери стойкость","res",1,[0,50,0],"res"],
+["Соверши 1-й прорыв: победи стража","rank",1,[10,11,1],"rank"],
+["Выбери стойкость","res",1,[0,11,0],"res"],
 ["Сделай 30 ударов авторубкой","auto",30,[10,0,0],"auto"],
-["Победи босса 1-й главы","wins",10,[10,100,0],"fight"],
-["Выбери любимое боевое свойство","fav",1,[5,50,0],"fav"],
+["Победи босса 1-й главы","wins",10,[10,15,0],"fight"],
+["Выбери любимое боевое свойство","fav",1,[5,11,0],"fav"],
 ["Улучши дерево до 5 уровня","tree",5,[5,0,1],"tree"],
 ["Дойди до 10 уровня","lvl",10,[10,0,0],"chop"],
-["Соверши 2-й прорыв","rank",2,[10,200,0],"rank"],
+["Соверши 2-й прорыв","rank",2,[10,21,0],"rank"],
 ["Открой яйцо питомца","eggs",1,[0,0,0,0,20],"pets",1],
-["Вложи 20 плодов в питомца","fed",20,[5,100,0,0,10],"pets",1],
-["Найди вещь «Отличный» или реже","best",3,[5,150,0],"chop"],
+["Вложи 20 плодов в питомца","fed",20,[5,15,0,0,10],"pets",1],
+["Найди вещь «Отличный» или реже","best",3,[5,18,0],"chop"],
 ["Выполни одно дело на день","days",1,[10,0,0],"day"],
-["Победи босса 2-й главы","wins",20,[10,300,0,1],"fight"],
+["Победи босса 2-й главы","wins",20,[10,26,0,1],"fight"],
 ["Улучши дерево до 7 уровня","tree",7,[0,0,1],"tree"],
-["Сруби 300 раз","chops",300,[10,300,0],"chop"],
+["Сруби 300 раз","chops",300,[10,26,0],"chop"],
 ["Дойди до 20 уровня","lvl",20,[10,0,0],"chop"],
-["Соверши 3-й прорыв","rank",3,[10,600,1],"rank"],
-["Переключи набор фильтров","sets",1,[0,300,0],"filter"],
-["Победи босса 3-й главы","wins",30,[10,600,0],"fight"],
-["Найди вещь «Редкий» или реже","best",4,[5,600,0],"chop"],
-["Сруби 600 раз","chops",600,[10,800,0],"chop"],
+["Соверши 3-й прорыв","rank",3,[10,37,1],"rank"],
+["Переключи набор фильтров","sets",1,[0,26,0],"filter"],
+["Победи босса 3-й главы","wins",30,[10,37,0],"fight"],
+["Найди вещь «Редкий» или реже","best",4,[5,37,0],"chop"],
+["Сруби 600 раз","chops",600,[10,42,0],"chop"],
 ["Улучши дерево до 9 уровня","tree",9,[0,0,1],"tree"],
-["Соверши 4-й прорыв","rank",4,[5,1500,1],"rank"],
-["Поставь навык в ячейку","equip",1,[5,300,0,0,10],"skills",1],
-["Собери 3 навыка","skn",3,[5,500,0,1],"skills",1],
-["Победи босса 5-й главы","wins",50,[5,2000,0],"fight"],
-["Соверши 5-й прорыв","rank",5,[5,3000,0],"rank"],
-["Отправь ежа на грядку","sent",1,[5,1000,0],"garden",1],
-["Собери 5 урожаев в саду","crops",5,[5,2000,0,1],"garden",1],
-["Сруби 1500 раз","chops",1500,[10,3000,0],"chop"],
-["Соверши 6-й прорыв","rank",6,[10,5000,1],"rank"],
-["Поднимись на 10-й этаж башни","floor",10,[5,3000,0,0,20],"tower",1],
-["Сразись с Большим зверем","beast",1,[5,2000,0,0,20],"beast",1],
+["Соверши 4-й прорыв","rank",4,[5,58,1],"rank"],
+["Поставь навык в ячейку","equip",1,[5,26,0,0,10],"skills",1],
+["Собери 3 навыка","skn",3,[5,34,0,1],"skills",1],
+["Победи босса 5-й главы","wins",50,[5,67,0],"fight"],
+["Соверши 5-й прорыв","rank",5,[5,82,0],"rank"],
+["Отправь ежа на грядку","sent",1,[5,47,0],"garden",1],
+["Собери 5 урожаев в саду","crops",5,[5,67,0,1],"garden",1],
+["Сруби 1500 раз","chops",1500,[10,82,0],"chop"],
+["Соверши 6-й прорыв","rank",6,[10,106,1],"rank"],
+["Поднимись на 10-й этаж башни","floor",10,[5,82,0,0,20],"tower",1],
+["Сразись с Большим зверем","beast",1,[5,67,0,0,20],"beast",1],
 ["Открой 10 яиц","eggs",10,[0,0,0,0,60],"pets",1],
-["Подними навык до 3 уровня","sklv",3,[5,3000,0,2],"skills",1],
+["Подними навык до 3 уровня","sklv",3,[5,82,0,2],"skills",1],
 ["Улучши дерево до 11 уровня","tree",11,[0,0,1],"tree"],
-["Победи босса 12-й главы","wins",120,[15,8000,0],"fight"],
-["Соверши 10-й прорыв","rank",10,[20,12000,1],"rank"],
-["Найди вещь «Превосходный» или реже","best",7,[20,12000,0],"chop"],
-["Дойди до 60-го этажа башни","floor",60,[10,15000,0,2],"tower",1],
-["Улучши дерево до 15 уровня","tree",15,[50,25000,0],"tree"]];
+["Победи босса 12-й главы","wins",120,[15,134,0],"fight"],
+["Соверши 10-й прорыв","rank",10,[20,164,1],"rank"],
+["Найди вещь «Превосходный» или реже","best",7,[20,164,0],"chop"],
+["Дойди до 60-го этажа башни","floor",60,[10,184,0,2],"tower",1],
+["Улучши дерево до 15 уровня","tree",15,[50,237,0],"tree"]];
 const qid=q=>q[1]+q[2];
 const curQuest=()=>QUESTS.find(q=>!s.qd.includes(qid(q)));
 // Дела на день считаются от начала дня
 const DAILY=[["Сруби 50 раз","chops",50],["Разбери 30 вещей","dis",30],["Проведи 3 боя, можно и проиграть","fights",3],["Найди 3 вещи с боевым свойством","attr",3],["Сделай 20 ударов авторубкой","auto",20]];
-const DAY_PEACH=4,DAY_CHEST=[20,0,1,0,10];
+const DAY_PEACH=4,DAY_CHEST=[20,0,5,0,10];
 // Достижения: [код, текст, счётчик, цель, [персики, камни, вода]]
-const ACHS=[["c1","100 ударов","chops",100,[5,100,0]],["c2","1 000 ударов","chops",1e3,[10,2000,0]],["c3","5 000 ударов","chops",5e3,[20,20000,1]],["c4","20 000 ударов","chops",2e4,[50,100000,4]],
-["r1","Найти «Эпический»","best",5,[7,1500,0]],["r2","Найти «Превосходный»","best",7,[15,10000,1]],["r3","Найти «Идеальный»","best",8,[25,30000,2]],["r4","Найти «Древний»","best",9,[40,60000,3]],["r5","Найти «Древний» с пятью ✦","best",13,[100,200000,7]],
-["g1","Пройти 1 главу","chapters",1,[5,100,0]],["g2","Пройти 5 глав","chapters",5,[12,3000,1]],["g3","Пройти 10 глав","chapters",10,[20,15000,1]],["g4","Пройти 30 глав","chapters",30,[50,80000,4]],
-["p1","3 прорыва","rank",3,[7,500,0]],["p2","6 прорывов","rank",6,[12,6000,1]],["p3","10 прорывов","rank",10,[25,25000,2]],["p4","20 прорывов","rank",20,[50,100000,4]],
-["t1","Дерево 10 уровня","tree",10,[12,8000,1]],["t2","Дерево 20 уровня","tree",20,[100,100000,0]],["d1","7 сундуков дня","chests",7,[30,20000,2]]];
+const ACHS=[["c1","100 ударов","chops",100,[5,15,0]],["c2","1 000 ударов","chops",1e3,[10,67,0]],["c3","5 000 ударов","chops",5e3,[20,212,1]],["c4","20 000 ударов","chops",2e4,[50,474,4]],
+["r1","Найти «Эпический»","best",5,[7,58,0]],["r2","Найти «Превосходный»","best",7,[15,150,1]],["r3","Найти «Идеальный»","best",8,[25,260,2]],["r4","Найти «Древний»","best",9,[40,367,3]],["r5","Найти «Древний» с пятью ✦","best",13,[100,671,7]],
+["g1","Пройти 1 главу","chapters",1,[5,15,0]],["g2","Пройти 5 глав","chapters",5,[12,82,1]],["g3","Пройти 10 глав","chapters",10,[20,184,1]],["g4","Пройти 30 глав","chapters",30,[50,424,4]],
+["p1","3 прорыва","rank",3,[7,34,0]],["p2","6 прорывов","rank",6,[12,116,1]],["p3","10 прорывов","rank",10,[25,237,2]],["p4","20 прорывов","rank",20,[50,474,4]],
+["t1","Дерево 10 уровня","tree",10,[12,134,1]],["t3","Дерево 40 уровня","tree",40,[300,1500,0]],["t2","Дерево 20 уровня","tree",20,[100,474,0]],["d1","7 сундуков дня","chests",7,[30,212,2]]];
 const KEEP=[0,10,25,50,100,200,300,500];
 const CAP_BASE=100,CAP_RANK=50,CAP_MAX=600,REGEN=12000,WATER_MS=300000;
 
@@ -314,7 +325,8 @@ function clean(d){
   o.lvl=inum(d.lvl,1,1,1e4);o.xp=inum(d.xp,0,0,big);
   o.rank=Math.max(inum(d.rank,0,0,1e3),o.lvl<=5?0:Math.ceil(o.lvl/10)); // ранг не ниже, чем нужно для уровня
   o.tree=inum(d.tree,1,1,TREE_MAX);
-  o.up=o.tree<TREE_MAX?inum(d.up,0,0,now+TREE_UP[o.tree-1][1]*1000):0;
+  o.up=o.tree<TREE_MAX?inum(d.up,0,0,now+3*DAY):0; // начатый рост заканчивается в свой срок, даже если таблица сменилась
+  o.upt=o.up?inum(d.upt,Math.max(0,o.up-now),0,3*DAY):0;o.upw=o.up?inum(d.upw,0,0,3*DAY):0;
   o.stage=inum(d.stage,1,1,1e5);o.chops=inum(d.chops,0,0,big);
   o.t=inum(d.t,now,0,now);
   if(isObj(d.gear))for(const [id] of SLOTS){const i=cleanItem(d.gear[id],id);if(i)o.gear[id]=i}
@@ -389,7 +401,8 @@ const $=id=>document.getElementById(id);
 const html=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.innerHTML=v}};
 const rand=(a,b)=>a+Math.random()*(b-a);
 const pct=v=>String(Math.round(v*10)/10).replace(".",",")+"%";
-const num=n=>n<10000?String(n):n<1e6?(n/1000).toFixed(1)+"K":(n/1e6).toFixed(1)+"M";
+// 12 345 → «12,3 тыс», 1 400 000 → «1,4 млн»
+const num=n=>{if(n<1e4)return String(n);const [d,t]=n<999950?[1e3," тыс"]:n<999950e3?[1e6," млн"]:n<999950e6?[1e9," млрд"]:[1e12," трлн"];return(n/d).toFixed(1).replace(/\.0$/,"").replace(".",",")+t};
 
 /* ===== ГЕРОЙ И ВЕЩИ ===== */
 const cap=()=>s.rank===0?5:s.rank*10;
@@ -426,11 +439,15 @@ const gain=i=>powerOf(heroStats({...s.gear,[i.slot]:i}))-power();
 
 // Шансы редкостей: чем выше дерево, тем дальше сдвиг; редкости выше потолка не падают совсем
 function chances(t){
-  const c=t<=14?(t-1)*.42:5.46+(t-14)*.25,top=t>=15?ANCIENT:Math.min(8,2+Math.floor((t-1)/2));
+  const c=t<=14?(t-1)*.42:t<=20?5.46+(t-14)*.25:6.96+(t-20)*.135,top=t>=15?ANCIENT:Math.min(8,2+Math.floor((t-1)/2));
   const w=RAR.map((_,q)=>q>top?0:Math.exp(-((q-c)**2)/1.8)).map(v=>v<.0005?0:v),sum=w.reduce((a,b)=>a+b);
   return w.map(v=>v/sum);
 }
-function rollStars(){let r=Math.random(),n=0;while(n<4&&r>=STAR_CH[n])r-=STAR_CH[n++];return n+1}
+const starCh=(t=s.tree)=>{const u=Math.min(1,Math.max(0,(t-20)/20));return STAR_A.map((a,n)=>a+(STAR_B[n]-a)*u)};
+function rollStars(){const w=starCh();let r=Math.random(),n=0;while(n<4&&r>=w[n])r-=w[n++];return n+1}
+// средний множитель вещи с дерева уровня t; по нему камни делятся между простыми и редкими вещами
+const avgMul=t=>avgMul[t]||(avgMul[t]=chances(t).reduce((a,w,q)=>a+w*(q===ANCIENT?RAR[q][2]+starCh(t).reduce((b,v,n)=>b+v*n*STAR_ADD,0):RAR[q][2]),0));
+const stones=n=>Math.round(n*STONE[s.tree-1]);
 function makeItem(){
   let r=Math.random(),q=0;const w=chances(s.tree);
   while(q<ANCIENT&&r>=w[q]){r-=w[q];q++}
@@ -446,7 +463,7 @@ function makeItem(){
   return it;
 }
 function dismantle(i){
-  const m=mulOf(i),st=Math.round((3+i.lv*.25)*m),xp=Math.round((6+i.lv*.5)*m);
+  const m=mulOf(i),st=Math.max(1,stones(m/avgMul(s.tree))),xp=Math.round((6+i.lv*.5)*m);
   s.stones+=st;s.xp+=xp;s.cnt.dis++;
   if(run){run.stones+=st;run.xp+=xp}
   levelUp();
@@ -472,7 +489,12 @@ function passes(i,f=curSet()){
 }
 
 /* ===== ДЕРЕВО И ВРЕМЯ ===== */
-const treeCost=()=>TREE_UP[s.tree-1][0],treeMs=()=>TREE_UP[s.tree-1][1]*1000;
+const treeCost=()=>TREE_UP[s.tree-1][0];
+const treeMs=(t=s.tree)=>{const [d,h,m,c=0]=TREE_UP[t-1][1];return Math.round((((d*24+h)*60+m)*60+c)*1000*TREE_TIME)};
+// вода: сколько капель ещё можно вылить на этот уровень
+const pourLeft=()=>s.up?Math.min(Math.max(0,Math.floor((s.upt*WATER_PART-s.upw)/WATER_MS)),Math.ceil((s.up-gnow())/WATER_MS)):0;
+function pour(n){n=Math.min(n,s.water,pourLeft());if(n<1)return 0;s.water-=n;s.upw+=n*WATER_MS;s.up-=n*WATER_MS;tick();save();return n}
+function growTree(){if(!treeReady())return false;s.stones-=treeCost();s.upt=treeMs();s.upw=0;s.up=gnow()+s.upt;save();return true}
 const peachCap=()=>Math.min(CAP_MAX,CAP_BASE+CAP_RANK*s.rank);
 function tick(){
   const now=gnow();
@@ -482,7 +504,7 @@ function tick(){
   if(n>0){if(s.peaches<peachCap())s.peaches=Math.min(peachCap(),s.peaches+n);s.t+=n*REGEN}
   if(s.up&&now>=s.up){s.up=0;s.tree=Math.min(TREE_MAX,s.tree+1);say(250,60,"Дерево "+s.tree+" ур.!","#ffe27a");if(TREE_LOOK.includes(s.tree)){say(200,35,"Новый облик!","#fff");glow=1.6}save()}
 }
-const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;return h?h+"ч"+(m?" "+m+"м":""):m?m+"м"+(c?" "+c+"с":""):c+"с"};
+const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;if(h>=24)return Math.floor(h/24)+"д"+(h%24?" "+h%24+"ч":"");return h?h+"ч"+(m?" "+m+"м":""):m?m+"м"+(c?" "+c+"с":""):c+"с"};
 
 /* ===== БОЙ ===== */
 function enemy(n,guard){
@@ -573,7 +595,7 @@ function* duel(A,B,opt={}){
   return end(F[0].hp/F[0].max>=F[1].hp/F[1].max,rounds,true); // время вышло: решает доля здоровья
 }
 function fightOut(a,b){const g=duel(a,b);let v;while(!(v=g.next()).done);return v.value}
-const winRate=(a,b,n=160)=>{let w=0;for(let i=0;i<n;i++)w+=fightOut(a,b).win;return w/n*100};
+const winRate=(a,b,n=300)=>{let w=0;for(let i=0;i<n;i++)w+=fightOut(a,b).win;return w/n*100};
 // Совет: пробуем убрать каждую возможную причину и смотрим, что сильнее всего меняет исход
 function advise(me,e,res){
   const pm=powerOf(me),pe=powerOf(e),base=winRate(me,e),copy=o=>({...o,p:{...o.p},r:{...o.r}}),list=[];
@@ -585,7 +607,7 @@ function advise(me,e,res){
   if(e.agl>me.agl){const a=copy(me);a.agl=Math.round(e.agl*1.05);add("agl",a,e,`Враг бьёт первым и уводит твои удары вскользь: ловкость ${num(me.agl)} против ${num(e.agl)}. Нужны сапоги и шарф с ловкостью.`)}
   if(e.rule){const b=copy(e);b.rule="";add("rule",me,b,`Босс берёт особым правилом «${RULES[e.rule][0]}». ${RULES[e.rule][1]}`)}
   list.sort((a,b)=>b.up-a.up);
-  if(list.length&&list[0].up>=12)return list[0];
+  if(list.length&&list[0].up>=8)return list[0];
   if(pe>pm*1.05)return{id:"power",text:`Враг сильнее: мощь ${num(pe)} против ${num(pm)}. Поруби дерево и надень вещи получше.`};
   const a=copy(me),h=copy(me);a.atk*=1.08;h.hp*=1.08;h.def*=1.08;
   if(res&&res.left[1]<.15&&res.left[0]<=0)return{id:"luck",text:"Не хватило чуть-чуть: у врага осталось "+Math.max(1,Math.round(res.left[1]*100))+"% здоровья. Попробуй ещё раз."};
@@ -602,7 +624,7 @@ const SCROLL=.12; // шанс свитка за победу
 // Свиток учит навыку, а повторный поднимает его уровень
 function learn(id=SKILLS[Math.floor(Math.random()*SKILLS.length)][0]){
   const a=skOf(id),nm=a[1]+" "+a[2],lv=s.skills[id]||0;
-  if(lv>=SK.max){const c=500+s.stage*20;s.stones+=c;return nm+" уже на максимуме, +"+num(c)+"💎"}
+  if(lv>=SK.max){const c=stones(8);s.stones+=c;return nm+" уже на максимуме, +"+num(c)+"💎"}
   s.skills[id]=lv+1;
   return lv?nm+", уровень "+(lv+1):"новый навык "+nm;
 }
@@ -648,17 +670,17 @@ function reward(guard){
     const gift=s.rank===OPEN.skills.rank?"Первый навык: "+learn():"";s.peaches+=35;s.water+=2;levelUp();
     return{text:"+35🍑 +2💧",extra:["Новый ранг: "+RANKS[Math.min(s.rank,RANKS.length-1)],"Предел уровня: "+cap(),multiMax()>m?"Открыта рубка ×"+multiMax():"",gift,...shut.filter(isOpen).map(k=>"Открыто: "+OPEN[k].name)].filter(Boolean)};
   }
-  const n=s.stage++,p=5+Math.min(10,Math.floor(n/8)),st=12+n*5,w=n%CH===5?1:0;
+  const n=s.stage++,p=5+Math.min(10,Math.floor(n/8)),st=stones(STONE_WIN),w=n%CH===5?1:0;
   const fr=2+Math.floor(n/25);
   s.peaches+=p;s.stones+=st;s.water+=w;s.fruit+=fr;
   const o={text:`+${p}🍑 +${num(st)}💎${w?" +"+w+"💧":""}${isOpen("pets")?" +"+fr+"🍏":""}`};
   if(isOpen("skills")&&Math.random()<SCROLL)o.scroll=learn();
   if(n%CH===0){ // сундук за главу: ресурсы и лучшая вещь из шести
-    const cs=40+n*8;s.peaches+=15;s.stones+=cs;s.water+=2;s.eggs++;
+    const cs=stones(STONE_BOSS);s.peaches+=15;s.stones+=cs;s.water+=5;s.eggs++;
     let best=makeItem();for(let i=0;i<5;i++){const v=makeItem();if(rankOf(v)>rankOf(best))best=v}
     if(rankOf(best)>s.best){best.rec=true;s.best=rankOf(best)}
     s.queue.push(best);
-    o.chest=`+15🍑 +${num(cs)}💎 +2💧 +1🥚 и вещь: ${SLOTS.find(a=>a[0]===best.slot)[1]} <b style="color:${RAR[best.q][1]}">${rankName(rankOf(best))}</b>`;
+    o.chest=`+15🍑 +${num(cs)}💎 +5💧 +1🥚 и вещь: ${SLOTS.find(a=>a[0]===best.slot)[1]} <b style="color:${RAR[best.q][1]}">${rankName(rankOf(best))}</b>`;
   }
   return o;
 }
@@ -669,8 +691,8 @@ const bedMs=(lv,h)=>BED_MIN[lv-1]*6e4*(h>1?HOG_FAST:1);
 const bedEnd=b=>b.at+bedMs(b.lv,b.h),bedDone=b=>!!b&&b.h>0&&gnow()>=bedEnd(b);
 // урожай грядки: [персики, камни, вода, яйца, плоды]
 function bedGain(b){
-  const l=b.lv-1,t=Math.min(GAR_STONE.length,s.tree)-1;
-  return b.k===0?[Math.round(peachCap()*BED_PEACH[l]),0,0]:b.k===1?[0,Math.round(GAR_STONE[t]*BED_X[l]),0]:b.k===2?[0,0,Math.max(1,Math.round(GAR_WATER[t]*BED_WX[l]))]:b.k===3?[0,0,0,0,BED_FRUIT[l]]:[0,0,0,BED_EGG[l]];
+  const l=b.lv-1,t=Math.min(GAR_WATER.length,s.tree)-1;
+  return b.k===0?[Math.round(peachCap()*BED_PEACH[l]),0,0]:b.k===1?[0,stones(STONE_BED*BED_X[l]),0]:b.k===2?[0,0,Math.max(1,Math.round(GAR_WATER[t]*BED_WX[l]))]:b.k===3?[0,0,0,0,BED_FRUIT[l]]:[0,0,0,BED_EGG[l]];
 }
 const pickW=w=>{let u=Math.random()*w.reduce((a,b)=>a+b),n=0;while(u>=w[n])u-=w[n++];return n};
 const newBed=()=>({k:pickW(BEDS.map(b=>b[2])),lv:pickW(BED_W)+1,h:0,at:0});
@@ -748,10 +770,11 @@ function beastResult(res){
 }
 
 /* ===== ЗАДАНИЯ ===== */
+const worth=z=>[z[0],stones(z[1]),...z.slice(2)]; // камни в наградах считаются по уровню дерева
 const prizeText=([p,c,w,e,f])=>[p&&"+"+num(p)+"🍑",c&&"+"+num(c)+"💎",w&&"+"+w+"💧",e&&"+"+e+"🥚",f&&"+"+f+"🍏"].filter(Boolean).join(" ");
 const give=([p,c,w,e=0,f=0])=>{s.peaches+=p;s.stones+=c;s.water+=w;s.eggs+=e;s.fruit+=f};
 const questDone=()=>{const q=curQuest();return!!q&&METER[q[1]]()>=q[2]};
-function claimQuest(){if(!questDone())return null;const q=curQuest();give(q[3]);s.qd.push(qid(q));save();return q[3]}
+function claimQuest(){if(!questDone())return null;const q=curQuest(),z=worth(q[3]);give(z);s.qd.push(qid(q));save();return z}
 // Старое сохранение: всё уже сделанное засчитывается разом
 function catchUp(){
   let text="";
@@ -778,7 +801,7 @@ const dayProg=n=>METER[DAILY[n][1]]()-s.day.base[DAILY[n][1]];
 const dayDone=n=>dayProg(n)>=DAILY[n][2];
 const chestReady=()=>!s.day.chest&&DAILY.every((_,n)=>dayDone(n));
 const dayLeft=()=>isOpen("day")&&(DAILY.some((_,n)=>dayDone(n)&&!s.day.got[n])||chestReady());
-const chestPrize=()=>[DAY_CHEST[0],Math.round(25*(3+s.lvl*.25)*(1+s.tree*.2)),DAY_CHEST[2],0,isOpen("pets")?DAY_CHEST[4]:0];
+const chestPrize=()=>[DAY_CHEST[0],stones(STONE_DAY),DAY_CHEST[2],0,isOpen("pets")?DAY_CHEST[4]:0];
 function claimDay(n){if(s.day.got[n]||!dayDone(n))return;s.day.got[n]=true;s.cnt.days++;give([DAY_PEACH,0,0]);save()}
 function claimChest(){if(!chestReady())return;DAILY.forEach((_,n)=>claimDay(n));s.day.chest=true;s.cnt.chests++;give(chestPrize());if(isOpen("skills"))tell("Свиток из сундука: "+learn());save()}
 function dayRoll(){
@@ -795,7 +818,7 @@ function dayRoll(){
   save();
 }
 const achReady=()=>ACHS.filter(a=>!s.ach.includes(a[0])&&METER[a[2]]()>=a[3]);
-function claimAch(id){const a=achReady().find(v=>v[0]===id);if(!a)return;s.ach.push(id);give(a[4]);save()}
+function claimAch(id){const a=achReady().find(v=>v[0]===id);if(!a)return;s.ach.push(id);give(worth(a[4]));save()}
 
 /* ===== ЭКРАН ===== */
 let auto=false,msg="",later=null,battle=null,open="";
@@ -924,7 +947,7 @@ function showKits(note=""){
 function questHud(){
   const q=curQuest(),all=!q,done=questDone();
   $("quest").classList.toggle("done",done);
-  html("quest",all?`📜 Все задания выполнены!<small>${isOpen("day")?"Дела на день: "+DAILY.filter((_,n)=>dayDone(n)).length+" из "+DAILY.length:""}</small>`:done?`✔ ${q[0]}<small>Забрать ${prizeText(q[3])}</small>`:`📜 ${q[0]}<small>${q[2]>1&&q[1]!=="best"?Math.min(q[2],METER[q[1]]())+" из "+num(q[2])+" · ":""}${prizeText(q[3])}</small>`);
+  html("quest",all?`📜 Все задания выполнены!<small>${isOpen("day")?"Дела на день: "+DAILY.filter((_,n)=>dayDone(n)).length+" из "+DAILY.length:""}</small>`:done?`✔ ${q[0]}<small>Забрать ${prizeText(worth(q[3]))}</small>`:`📜 ${q[0]}<small>${q[2]>1&&q[1]!=="best"?Math.min(q[2],METER[q[1]]())+" из "+num(q[2])+" · ":""}${prizeText(worth(q[3]))}</small>`);
   $("tasks").style.display=isOpen("day")?"":"none";
   $("tasks").classList.toggle("new",dayLeft()||achReady().length>0);
 }
@@ -954,7 +977,7 @@ function showTasks(tab){
   const get=(a,on)=>`<button data-a="${a}" class="${on?"main":""}" ${on?"":"disabled"}>Забрать</button>`;
   const day=DAILY.map((t,n)=>row(s.day.got[n],t[0],Math.min(t[2],dayProg(n))+" из "+t[2]+" · +"+DAY_PEACH+"🍑",s.day.got[n]?"✔":get("day:"+n,dayDone(n)))).join("")+row(s.day.chest,"🎁 Сундук дня","За все пять дел · "+prizeText(chestPrize())+(isOpen("skills")?" и свиток":""),s.day.chest?"✔":get("chest",chestReady()))+"<p>Новые дела в полночь. Пропустить день можно: ничего не пропадёт.</p>";
   const ready=achReady(),list=[...ready,...ACHS.filter(a=>!ready.includes(a)&&!s.ach.includes(a[0])),...ACHS.filter(a=>s.ach.includes(a[0]))];
-  const ach=list.map(a=>{const got=s.ach.includes(a[0]);return row(got,a[1],(got||a[2]==="best"?"":num(Math.min(a[3],METER[a[2]]()))+" из "+num(a[3])+" · ")+prizeText(a[4]),got?"✔":get("ach:"+a[0],ready.includes(a)))}).join("");
+  const ach=list.map(a=>{const got=s.ach.includes(a[0]);return row(got,a[1],(got||a[2]==="best"?"":num(Math.min(a[3],METER[a[2]]()))+" из "+num(a[3])+" · ")+prizeText(worth(a[4])),got?"✔":get("ach:"+a[0],ready.includes(a)))}).join("");
   show("tasks",`<h2>📋 Дела</h2><div class="tabs" style="grid-template-columns:1fr 1fr"><button data-a="tab:day" class="${tab==="day"?"on":""}">На день${dayLeft()?" 🔴":""}</button><button data-a="tab:ach" class="${tab==="ach"?"on":""}">Достижения ${s.ach.length}/${ACHS.length}${ready.length?" 🔴":""}</button></div>${tab==="day"?day:ach}<div class="row" style="position:sticky;bottom:-14px;background:var(--panel);padding:8px 0"><button data-a="close" class="main">Закрыть</button></div>`);
 }
 const BASE=[["atk","Атака"],["hp","Здоровье"],["def","Защита"],["agl","Ловкость"]];
@@ -999,12 +1022,12 @@ function resolve(wear){
   if(s.queue.length)showItem();else close();
 }
 function showTree(){
-  const a=chances(s.tree),b=s.tree<TREE_MAX?chances(s.tree+1):null,pc=v=>v?(v*100<1?(v*100).toFixed(2):(v*100).toFixed(1))+"%":"—";
-  show("tree",`<h2>🌳 Дерево, уровень ${s.tree}</h2><p>Чем выше уровень, тем более редкие вещи падают.</p>
+  const a=chances(s.tree),b=s.tree<TREE_MAX?chances(s.tree+1):null,pc=v=>v?(v*100<1?(v*100).toFixed(2):(v*100).toFixed(1)).replace(".",",")+"%":"—";
+  show("tree",`<h2>🌳 Дерево, уровень ${s.tree} из ${TREE_MAX}</h2>
   <table><tr><th>Редкость</th><th>Сейчас</th><th>${b?"Уровень "+(s.tree+1):""}</th></tr>${RAR.map((r,q)=>`<tr><td style="color:${r[1]}">${r[0]}</td><td>${pc(a[q])}</td><td>${b?pc(b[q]):""}</td></tr>`).join("")}</table>
-  ${s.tree>=14?`<p>«Древний» падает со звёздами, каждая добавляет силы: ${STAR_CH.map((c,n)=>(n+1)+"✦ "+Math.round(c*100)+"%").join(", ")}.</p>`:""}
-  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-gnow())+"</b>. Растёт и при закрытой игре.":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(treeMs())+"."+(s.stones<treeCost()?" Не хватает "+num(treeCost()-s.stones)+" 💎: разбирай вещи.":""):"Максимальный уровень!"}${b&&TREE_LOOK.some(l=>l>s.tree)?" Новый облик на "+TREE_LOOK.find(l=>l>s.tree)+" уровне.":""}</p>
-  ${s.up?`<div class="row"><button data-a="water" class="main" ${s.water?"":"disabled"}>💧 −5 мин</button><button data-a="water10" ${s.water>=10?"":"disabled"}>💧×10 −50 мин</button></div>`:""}
+  ${s.tree>=14?`<p>«Древний» падает со звёздами, каждая добавляет силы: ${starCh().map((c,n)=>(n+1)+"✦ "+Math.round(c*100)+"%").join(", ")}${b&&s.tree>=20?"; на следующем уровне 5✦ "+pct(starCh(s.tree+1)[4]*100):""}.</p>`:""}
+  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-gnow())+"</b>. Растёт и при закрытой игре.":b?"Цена <b>"+num(treeCost())+" 💎</b>, у тебя "+num(s.stones)+". Рост <b>"+clock(treeMs())+"</b>."+(s.stones<treeCost()?" Не хватает "+num(treeCost()-s.stones)+" 💎: разбирай вещи.":""):"Максимальный уровень!"}${b&&TREE_LOOK.some(l=>l>s.tree)?" Новый облик на "+TREE_LOOK.find(l=>l>s.tree)+" уровне.":""}</p>
+  ${s.up?(()=>{const m=pourLeft(),n=Math.min(m,s.water);return`<p>${m?"Одна вода снимает 5 минут. На этот уровень можно вылить ещё "+num(m)+"💧, это половина роста.":"Больше воды этот уровень не примет: водой убирается не больше половины роста."}</p><div class="row"><button data-a="pour:1" class="main" ${n?"":"disabled"}>💧 1</button><button data-a="pour:10" ${n>=10?"":"disabled"}>💧 10</button><button data-a="pour:${n}" ${n>1?"":"disabled"}>💧 ${n>1?"Вся: "+num(n):"Вся"}</button></div>`})():""}
   <div class="row"><button data-a="close">Закрыть</button>${b&&!s.up?`<button data-a="grow" class="main" ${treeReady()?"":"disabled"}>Улучшить</button>`:""}</div>`);
 }
 function showFilter(){
@@ -1179,8 +1202,8 @@ $("card").addEventListener("click",e=>{
   else if(a==="menu"){resetStep=0;incoming=null;showMenu()}
   else if(a==="load"){if(incoming){s=incoming;incoming=null;msg="Прогресс загружен";tick();dayRoll();close();catchUp();save();hud()}}
   else if(a==="reset"){if(++resetStep>2){resetStep=0;s=clean(null);msg="";dayRoll();save();close()}else showMenu(resetStep===1?"Пропадут все вещи и уровни.":"Последнее предупреждение. Вернуть будет нельзя.")}
-  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=gnow()+treeMs();save();showTree();hud()}}
-  else if(a==="water"||a==="water10"){const n=a==="water"?1:10;if(s.water>=n&&s.up){s.water-=n;s.up-=WATER_MS*n;tick();save();showTree();hud()}}
+  else if(a==="grow"){growTree();showTree();hud()}
+  else if(a.startsWith("pour:")){pour(+a.slice(5));showTree();hud()}
   else{
     const f=curSet(),k=a.slice(1),ki=KEEP.indexOf(f.keep);
     if(a.startsWith("set")){if(isOpen("sets")){s.fi=+a.slice(3);s.cnt.sets=1}}
@@ -1277,12 +1300,15 @@ function poly(c,...p){x.fillStyle=c;x.beginPath();for(let i=0;i<p.length;i+=2)x.
 const col=(id,d)=>s.gear[id]?RAR[s.gear[id].q][1]:d;
 function peach(a,b,r){ball(a,b,r,"#ffb07a");ball(a+r*.25,b+r*.1,r*.7,"#ff8468");oval(a+r*.4,b-r,r*.6,r*.28,"#4f9446",-.5)}
 // облики: [тёмная листва, светлая, ствол, блик ствола]
-const LOOKS=[["#2f6b45","#48905a","#6f4630","#8b5b3d"],["#2f7a4a","#5cad63","#6f4630","#93613f"],["#8a5a1e","#d59a35","#5f3d2c","#87583b"],["#3d3f86","#6d78cf","#4a4152","#6f6480"],["#c98f2b","#ffe08a","#8a7350","#cbb27c"]];
+const LOOKS=[["#2f6b45","#48905a","#6f4630","#8b5b3d"],["#2f7a4a","#5cad63","#6f4630","#93613f"],["#8a5a1e","#d59a35","#5f3d2c","#87583b"],["#3d3f86","#6d78cf","#4a4152","#6f6480"],["#c98f2b","#ffe08a","#8a7350","#cbb27c"],
+ ["#3f8fb8","#b5ecff","#5b7f96","#a9d3e6"],["#a82f1c","#ff8a3c","#3d2420","#7a3a2a"],["#1d1f4a","#4a3f94","#2b2748","#5a5390"],["#d8b4ec","#fff6ff","#c9a24d","#ffe9a8"]];
+// огоньки, подвески и руны каждого облика
+const LOOK_C=["","","#ffcf5a","#7ff0e0","#fff7cf","#e8fbff","#ffd34d","#ffe88a","#ffd34d"];
 const lookOf=l=>TREE_LOOK.filter(v=>l>=v).length;
 function drawTree(t){
   const k=lookOf(s.tree),[dk,lt,tr,tl]=LOOKS[k];
   x.save();x.translate(262,250);
-  if(k===4){x.save();x.translate(0,-140);for(let i=0;i<12;i++){x.rotate(Math.PI/6);poly("#fff3b52e",-9,-60,0,-190-Math.sin(t*2+i)*10,9,-60)}x.restore()}
+  if(k===4||k===8){x.save();x.translate(0,-140);x.rotate(k===8?t*.12:0);for(let i=0;i<12;i++){x.rotate(Math.PI/6);poly(k===8?["#ff9ec455","#ffd98a55","#a8f0c055","#9fc8ff55"][i%4]:"#fff3b52e",-9,-60,0,-190-Math.sin(t*2+i)*10,9,-60)}x.restore()}
   if(glow>0){x.globalAlpha=Math.min(1,glow);ball(0,-140,130,"#fff6c4");x.globalAlpha=1}
   x.rotate(Math.sin(t*50)*shake*.03);
   const g=1+Math.min(12,s.tree-1)*.008;x.scale(g,g);
@@ -1290,17 +1316,22 @@ function drawTree(t){
   poly(tr,-44,4,-24,-22,-22,-120,24,-120,26,-22,48,4);
   poly(tl,-24,2,-12,-24,-10,-120,4,-120,2,-24,-4,2);
   poly("#edc48d",-25,-52,-8,-44,-25,-36);
-  if(k>=3){x.globalAlpha=.6+Math.sin(t*2.5)*.35;const c=k===4?"#fff7cf":"#7ff0e0";for(const y of [-96,-74,-18])poly(c,12,y-7,17,y,12,y+7,7,y);x.globalAlpha=1}
+  if(k>=3){x.globalAlpha=.6+Math.sin(t*2.5)*.35;const c=LOOK_C[k];for(const y of [-96,-74,-18])poly(c,12,y-7,17,y,12,y+7,7,y);x.globalAlpha=1}
   const dark=[[-52,-132,36],[52,-132,36],[-26,-168,42],[30,-170,40],[0,-136,48]],light=[[-50,-142,25],[48,-144,24],[-22,-180,28],[30,-184,25],[2,-150,30]];
   if(k>=1){dark.push([-74,-116,26],[74,-116,26]);light.push([-74,-124,16],[72,-124,16])}
+  if(k===5)for(const [a,b,h,q] of [[-58,-176,34,-.5],[-20,-206,40,-.15],[24,-206,38,.2],[62,-176,34,.5],[-88,-122,26,-1],[88,-122,26,1]]){x.save();x.translate(a,b);x.rotate(q);poly("#9fe2fa",-9,14,0,-h,9,14);poly("#e8fbff",-3,10,0,-h+8,3,10);x.restore()}
+  if(k===6)for(let i=0;i<9;i++){const a=-72+i*18,h=26+Math.sin(t*7+i*2)*8;poly("#ff6a2a",a-13,-168+Math.abs(a)*.5,a+Math.sin(t*5+i)*5,-226-h+Math.abs(a)*.7,a+13,-168+Math.abs(a)*.5);poly("#ffc04a",a-6,-168+Math.abs(a)*.5,a,-212-h*.5+Math.abs(a)*.7,a+6,-168+Math.abs(a)*.5)}
   if(k>=3){dark.push([-62,-166,24],[62,-168,24]);light.push([-62,-172,15],[62,-174,15])}
   for(const [a,b,r] of dark)ball(a,b,r,dk);
   for(const [a,b,r] of light)ball(a,b,r,lt);
   if(k===1||k===2)for(const [a,b] of [[-70,-108],[-40,-190],[14,-120],[66,-138],[46,-198],[-8,-160],[-52,-152]]){const c=k===1?"#ffd0e0":"#fff0b8";for(let i=0;i<5;i++)ball(a+Math.cos(i*1.257)*4,b+Math.sin(i*1.257)*4,3,c);ball(a,b,2.4,"#ffb347")}
-  if(k>=2)for(const [a,b,l] of [[-68,-96,30],[-40,-96,20],[44,-96,24],[72,-94,34]]){box(a-1,b,2,l,dk,1);ball(a,b+l+3,4,k===2?"#ffcf5a":k===3?"#7ff0e0":"#fff7cf")}
+  if(k>=2)for(const [a,b,l] of [[-68,-96,30],[-40,-96,20],[44,-96,24],[72,-94,34]]){box(a-1,b,2,l,dk,1);ball(a,b+l+3,4,LOOK_C[k])}
   const n=Math.min(9,3+Math.floor(s.tree/2)),P=[[-54,-126],[6,-140],[50,-130],[-24,-172],[32,-172],[-26,-128],[26,-116],[4,-194],[-72,-122]];
-  for(let i=0;i<n;i++)peach(P[i][0],P[i][1],8+(i%2));
-  if(k>=3)for(let i=0;i<9;i++){const u=(t*.16+i/9)%1;x.globalAlpha=Math.sin(u*Math.PI);ball(Math.sin(i*2.4+t*.5)*88,-30-u*170,2.2,k===3?"#9ff7ea":"#fff7cf")}
+  if(k===7){for(let i=0;i<26;i++){x.globalAlpha=.4+Math.sin(t*3+i*1.7)*.4;ball(Math.cos(i*2.4)*(18+i*2.6),-146+Math.sin(i*2.4)*(12+i*1.7),i%5?1.6:3,i%3?"#fff":"#ffe88a")}x.globalAlpha=1}
+  for(let i=0;i<n;i++){if(k>=6)ball(P[i][0],P[i][1],14,"#ffe88a55");peach(P[i][0],P[i][1],8+(i%2))}
+  if(k>=7){x.save();x.translate(0,-142);x.rotate(-.16);x.strokeStyle=k===7?"#b9a8ff":"#ffd34d";x.lineWidth=3;x.beginPath();x.ellipse(0,0,112,22,0,.2,Math.PI-.2);x.stroke();for(let i=0;i<3;i++){const u=(t*.5+i*2.1)%Math.PI;ball(Math.cos(u)*112,Math.sin(u)*22,5,LOOK_C[k])}x.restore()}
+  if(k===8)poly("#ffd34d",-20,-206,-24,-234,-10,-220,0,-240,10,-220,24,-234,20,-206);
+  if(k>=3)for(let i=0;i<9;i++){const u=(t*.16+i/9)%1;x.globalAlpha=Math.sin(u*Math.PI);ball(Math.sin(i*2.4+t*.5)*88,-30-u*170,2.2,LOOK_C[k])}
   x.globalAlpha=1;x.restore();
 }
 // енот-лесоруб; цвет вещей на нём равен редкости
