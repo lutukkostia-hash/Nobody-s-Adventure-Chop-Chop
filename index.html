@@ -102,6 +102,7 @@ summary{min-height:44px;display:flex;align-items:center;color:var(--dim);font-si
 .pets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.pets button{padding:4px 0;font-size:11px;border:2px solid var(--line);position:relative}.pets i{display:block;font-style:normal;font-size:25px;line-height:1.25}.pets .no{opacity:.35;filter:grayscale(1)}.pets .on{background:#54402f}.pets u{position:absolute;top:1px;right:4px;text-decoration:none;font-size:11px}
 .cells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.cells button{border:2px solid var(--line);font-size:12px;padding:6px 2px;min-height:62px}.cells i{display:block;font-style:normal;font-size:22px}.cells .on{border-color:var(--main);background:#54402f}
 .sk{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:5px;padding:6px 8px;border:2px solid transparent;font-weight:600;font-size:13px}.sk i{font-style:normal;font-size:22px}.sk small{display:block;color:var(--dim);font-weight:500;font-size:12px}.sk.on{border-color:#c69bff}.sk:disabled{opacity:.4}
+.beds{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.beds button{position:relative;padding:14px 2px 6px;border:2px solid var(--line);font-size:14px;background:#4a3a2c}.beds i{display:block;font-style:normal;font-size:25px;line-height:1.2}.beds small{display:block;font-weight:600;font-size:12px;color:#e8d9bf}.beds u{position:absolute;top:1px;left:0;right:0;text-decoration:none;font-size:11px;color:#ffd34d}.beds .on{border-color:var(--main);background:#6b4f36}.beds .done{background:#3f6b35;border-color:#8fe07a}.beds .no{opacity:.4}
 .danger{background:#a3352f}
 .delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
@@ -127,7 +128,7 @@ const RANKS=["Новичок","Подмастерье","Лесоруб","Мас�
 const TREE_MAX=20;
 const HR=3600;
 // рост дерева: [камни, секунды] для перехода 1→2, 2→3 … 19→20
-const TREE_UP=[[45,10],[90,30],[170,60],[335,180],[650,300],[1270,600],[2475,900],[4825,1800],[9400,1.5*HR],[18000,3*HR],[30000,7*HR],[45000,8*HR],[70000,10*HR],[110000,13*HR],[160000,16*HR],[230000,19*HR],[330000,21*HR],[460000,24*HR],[640000,26*HR]];
+const TREE_UP=[[45,10],[90,30],[170,60],[335,180],[650,300],[1270,600],[2475,900],[4825,1800],[9400,1.5*HR],[18000,3*HR],[30000,7*HR],[45000,8*HR],[70000,13*HR],[110000,17*HR],[160000,21*HR],[230000,23*HR],[330000,25*HR],[460000,29*HR],[640000,29*HR]];
 const TREE_LOOK=[5,10,15,20]; // уровни, на которых меняется облик
 const FSETS=[["📈","Рост мощи"],["★","Моя сборка"],["💠","Только редкое"]];
 const FDEF=[{q:0,at:[],fav:false,better:true,keep:0},{q:3,at:[],fav:true,better:true,keep:0},{q:5,at:[],fav:false,better:true,keep:0}];
@@ -168,17 +169,41 @@ const SK_BUFF={eye:"crit",trip:"stun",mist:"dodge",thorn:"counter",thirst:"vamp"
 const skOf=id=>SKILLS.find(a=>a[0]===id),petOf=id=>PETS.find(a=>a[0]===id),skMul=lv=>1+SK.lv*(lv-1);
 const skText=(id,lv)=>{const a=skOf(id);return(a[3]?`Урон ${Math.round(a[3]*skMul(lv)*100)}% атаки, `:"")+a[4].replace("400%",Math.round(400*skMul(lv))+"%").replace("20% потерянного",Math.round(20*skMul(lv))+"% потерянного").replace("по 30%","по "+Math.round(30*skMul(lv))+"%")};
 const ENEMY_SK=31; // с этого боя навыки есть и у врагов
+// ===== Сад =====
+const HR_MS=36e5,FIELD_MS=6*HR_MS,FIELD_WATER=6,HOG_FAST=.55; // смена поля, её цена в воде, время работы вдвоём
+const BEDS=[["🍑","Персики",36],["💎","Камни",25],["💧","Вода",12],["🍏","Плоды",17],["🥚","Яйца",10]]; // значок, имя, вес
+const BED_W=[35,28,20,12,5],BED_MIN=[15,30,60,120,240]; // вес и минуты работы одного ежа для находок 1–5 уровня
+const BED_PEACH=[.17,.27,.42,.62,.9]; // доля от запаса персиков
+const PEACH_MIN=2; // столько грядок с персиками есть всегда
+const BED_X=[1,1.7,3,5.2,9],BED_WX=[1,1.6,2.6,4.2,7],BED_FRUIT=[4,7,12,20,35],BED_EGG=[1,1,1,2,3];
+const HOGS=[[5,2],[7,3],[9,4],[12,5],[15,6]]; // прорыв → сколько ежей
+// урожай грядки 1 уровня по уровню дерева (1–40): камни и вода
+const GAR_STONE=[4,5,6,8,12,18,30,55,95,170,290,430,650,980,1400,1950,2700,3700,5000,6500, 8000,9600,11300,13100,15000,17000,19100,21300,23600,26000,28500,31100,33800,36600,39500,42500,45600,48800,52100,55500];
+const GAR_WATER=[.5,.5,.5,.5,.5,.5,.5,.6,.6,.7,.7,.8,.8,.9,.9,1,1,1.1,1.1,1.2, 1.3,1.4,1.5,1.6,1.7,1.8,1.9,2,2.1,2.2,2.3,2.4,2.5,2.6,2.7,2.8,2.9,3,3.1,3.2];
+// ===== Башня =====
+const TOW={tries:2,easy:1.35,back:20,step:10,ease:.72,grow:1.075}; // попыток в день, отступ от рекорда, лёгкий этаж (во сколько раз герой сильнее), усиление раз в столько этажей, сила врагов и её рост за 10 этажей
+const BUFFS=[["atk","🗡️","Острый топор","Атака +12%",o=>{o.atk*=1.12}],["hp","❤️","Крепкое сердце","Здоровье +15%",o=>{o.hp*=1.15}],["def","🧱","Дубовая кора","Защита +20%",o=>{o.def*=1.2}],
+["agl","💨","Лёгкие лапы","Ловкость +30%",o=>{o.agl*=1.3}],["crit","🎯","Зоркость","Крит +10%",o=>{o.p.crit+=10}],["vamp","🩸","Голод","Вампиризм +10%",o=>{o.p.vamp+=10}],["dodge","🌫️","Чутьё","Уклонение +10%",o=>{o.p.dodge+=10}],
+["en","🔋","Разгон","В начале боя +25 энергии",o=>{o.en0+=25}],["regen","🌿","Привал","После победы лечит 4%",o=>{o.regen+=.04}],["heal","🧪","Настой","Сразу лечит 40% здоровья",()=>{}]];
+const TOW_B=["Башня","#3a3f5c","#8f86a8","#ffe9b0","#4a4f6e","#5a5672","#4d4860","#7a7394","star"];
+const BUFF_MAX={crit:4,vamp:4,dodge:4,en:3,regen:4}; // больше стольких одинаковых не предлагается
+const towPrize=f=>[f<1?0:8+Math.min(40,Math.floor(f*.35)),f*25+Math.round(f*f*1.5),f<1?0:1+Math.floor(f/50),Math.floor(f/30),f<1?0:4+Math.floor(f*.3)];
+// ===== Большой зверь =====
+const BEAST={tries:3,rounds:10,hp:1e13,atk:.75};
+const beastTier=d=>d<100?0:Math.floor(Math.log2(d/100))+1; // каждая ступень — вдвое больше урона
+const beastPrize=d=>{const t=beastTier(d);return[0,t*t*12+t*20,0,0,2+t]};
 // Порядок открытий: [условие, текст]. У систем будущих этапов ready:false — их кнопок в игре нет совсем
 const OPEN={
  tree:{on:()=>s.chops>=10||s.tree>1,need:"10 ударов",name:"улучшение дерева"},
  auto:{rank:1,name:"авторубка и фильтр"},day:{rank:1,name:"дела на день"},
  pets:{rank:2,name:"питомцы",acc:"питомцев"},sets:{rank:3,name:"все наборы фильтров"},
- skills:{rank:4,name:"навыки"},kits:{rank:4,name:"наборы снаряжения"},garden:{rank:5,name:"сад",ready:false},tower:{rank:6,name:"башня",ready:false}};
+ skills:{rank:4,name:"навыки"},kits:{rank:4,name:"наборы снаряжения"},garden:{rank:5,name:"сад"},tower:{rank:6,name:"башня и Большой зверь",acc:"башню и Большого зверя"}};
 const isOpen=k=>{const o=OPEN[k];return o.ready!==false&&(o.on?o.on():s.rank>=o.rank)};
 const needOf=k=>OPEN[k].need||OPEN[k].rank+"-й прорыв";
 // Счётчики для заданий. Все только растут, поэтому выполненное нельзя потерять, а начатое — испортить
 const METER={chops:()=>s.chops,wins:()=>s.stage-1,lvl:()=>s.lvl,rank:()=>s.rank,tree:()=>s.tree,best:()=>s.best,slots:()=>Object.keys(s.gear).length,res:()=>AK.reduce((a,k)=>a+s.res[k],0),chapters:()=>chapOf(s.stage),
  dis:()=>s.cnt.dis,wear:()=>s.cnt.wear,fights:()=>s.cnt.fights,auto:()=>s.cnt.auto,attr:()=>s.cnt.attr,fav:()=>s.cnt.fav,sets:()=>s.cnt.sets,days:()=>s.cnt.days,chests:()=>s.cnt.chests,
+ sent:()=>s.cnt.sent,crops:()=>s.cnt.crops,floor:()=>s.tow.max,beast:()=>s.cnt.beast,
  eggs:()=>s.cnt.eggs,fed:()=>s.cnt.fed,equip:()=>s.cnt.equip,skn:()=>Object.keys(s.skills).length,sklv:()=>Math.max(0,...Object.values(s.skills))};
 // Главная цепочка: [текст, счётчик, цель, [персики, камни, вода, яйца, плоды], куда ведёт, 1 — добавлено на этапе 5]
 const QUESTS=[
@@ -219,14 +244,19 @@ const QUESTS=[
 ["Собери 3 навыка","skn",3,[5,500,0,1],"skills",1],
 ["Победи босса 5-й главы","wins",50,[5,2000,0],"fight"],
 ["Соверши 5-й прорыв","rank",5,[5,3000,0],"rank"],
+["Отправь ежа на грядку","sent",1,[5,1000,0],"garden",1],
+["Собери 5 урожаев в саду","crops",5,[5,2000,0,1],"garden",1],
 ["Сруби 1500 раз","chops",1500,[10,3000,0],"chop"],
 ["Соверши 6-й прорыв","rank",6,[10,5000,1],"rank"],
+["Поднимись на 10-й этаж башни","floor",10,[5,3000,0,0,20],"tower",1],
+["Сразись с Большим зверем","beast",1,[5,2000,0,0,20],"beast",1],
 ["Открой 10 яиц","eggs",10,[0,0,0,0,60],"pets",1],
 ["Подними навык до 3 уровня","sklv",3,[5,3000,0,2],"skills",1],
 ["Улучши дерево до 11 уровня","tree",11,[0,0,1],"tree"],
 ["Победи босса 12-й главы","wins",120,[15,8000,0],"fight"],
 ["Соверши 10-й прорыв","rank",10,[20,12000,1],"rank"],
 ["Найди вещь «Превосходный» или реже","best",7,[20,12000,0],"chop"],
+["Дойди до 60-го этажа башни","floor",60,[10,15000,0,2],"tower",1],
 ["Улучши дерево до 15 уровня","tree",15,[50,25000,0],"tree"]];
 const qid=q=>q[1]+q[2];
 const curQuest=()=>QUESTS.find(q=>!s.qd.includes(qid(q)));
@@ -252,6 +282,7 @@ const rankName=n=>n<ANCIENT?RAR[n][0]:RAR[ANCIENT][0]+" "+"✦".repeat(n-ANCIENT
 const rankCol=n=>RAR[Math.min(n,ANCIENT)][1];
 const mulOf=i=>RAR[i.q][2]+(i.st?(i.st-1)*STAR_ADD:0);
 const FAV_MAX=2,XP_STORE=5; // любимых свойств; на сколько уровней копится опыт у предела
+const hogsAt=rank=>HOGS.reduce((a,[k,n])=>rank>=k?n:a,0);
 function cleanItem(i,slot){
   if(!isObj(i)||!SLOTS.some(a=>a[0]===i.slot)||(slot&&i.slot!==slot))return null;
   const o={slot:i.slot,q:inum(i.q,0,0,RAR.length-1),lv:inum(i.lv,1,1,1e4),at:{}};
@@ -263,10 +294,22 @@ function cleanItem(i,slot){
   if(Number.isInteger(i.u)&&i.u>0)o.u=i.u;
   return o;
 }
+const DAY=864e5;
+// Игровые часы идут только вперёд. Если часы телефона перевели назад, время в игре стоит, пока они не догонят:
+// таймеры не удлиняются, а награды нельзя получить дважды. Ждать дольше суток не придётся
+function gnow(){
+  let g=Date.now()+s.off;
+  if(g<s.last-DAY){s.off+=Math.ceil((s.last-DAY-g)/DAY)*DAY;g=Date.now()+s.off}
+  return s.last=Math.max(s.last,Math.floor(g));
+}
+const lag=()=>Math.max(0,s.last-(Date.now()+s.off));
 // Собирает целое сохранение из чего угодно: всё испорченное заменяется значением по умолчанию
 function clean(d){
   if(!isObj(d))d={};
-  const now=Date.now(),big=1e15,o={gear:{}};
+  const big=1e15,o={gear:{}},real=Date.now();
+  o.off=inum(d.off,0,-big,big);o.last=inum(d.last,real,0,big);
+  if(o.last>real+o.off+DAY){o.off=0;o.last=Math.min(o.last,real+DAY)}
+  const now=Math.max(real+o.off,o.last);
   o.peaches=inum(d.peaches,60,0,big);o.stones=inum(d.stones,0,0,big);o.water=inum(d.water,1,0,big);
   o.lvl=inum(d.lvl,1,1,1e4);o.xp=inum(d.xp,0,0,big);
   o.rank=Math.max(inum(d.rank,0,0,1e3),o.lvl<=5?0:Math.ceil(o.lvl/10)); // ранг не ниже, чем нужно для уровня
@@ -295,12 +338,21 @@ function clean(d){
   else if(o.rank>=4)for(const id of ["whirl","breath","last"])o.skills[id]=1;
   o.sk=[0,1,2].map(n=>Array.isArray(d.sk)&&o.skills[d.sk[n]]&&d.sk.indexOf(d.sk[n])===n?d.sk[n]:null);
   o.news=d.news===true||(fresh&&o.rank>=2);
+  // сад: грядка — {k вид, lv уровень, h ежей, at начало} или null, если урожай собран
+  const gd=isObj(d.gar)?d.gar:{};let free=hogsAt(o.rank);
+  o.gar={t:inum(gd.t,0,0,now),beds:[0,1,2,3,4,5].map(n=>{const v=Array.isArray(gd.beds)?gd.beds[n]:null;if(!isObj(v))return null;const h=Math.min(free,inum(v.h,0,0,2));free-=h;return{k:inum(v.k,0,0,BEDS.length-1),lv:inum(v.lv,1,1,5),h,at:h?inum(v.at,now,0,now):0}})};
+  const tw=isObj(d.tow)?d.tow:{},bid=k=>BUFFS.some(b=>b[0]===k);
+  o.tow={run:tw.run===true,floor:inum(tw.floor,1,1,1e5),hp:typeof tw.hp==="number"&&tw.hp>0&&tw.hp<=1?tw.hp:1,picks:inum(tw.picks,0,0,1e3),pack:inum(tw.pack,1,1,1e3),used:inum(tw.used,0,0,1e4),buffs:Array.isArray(tw.buffs)?tw.buffs.filter(bid).slice(0,1e3):[],offer:Array.isArray(tw.offer)&&tw.offer.length===3&&tw.offer.every(bid)?tw.offer:null,
+    best:inum(tw.best,0,0,1e5),rec:inum(tw.rec,0,0,1e5),max:inum(tw.max,0,0,1e5),tries:inum(tw.tries,TOW.tries,0,TOW.tries),got:tw.got===true};
+  o.tow.max=Math.max(o.tow.max,o.tow.best,o.tow.rec);
+  const bs=isObj(d.beast)?d.beast:{};
+  o.beast={tries:inum(bs.tries,BEAST.tries,0,BEAST.tries),rec:inum(bs.rec,0,0,big),last:inum(bs.last,0,0,big)};
   // два набора: вещи, питомец, навыки. Номер u связывает одну и ту же вещь в обоих наборах
   o.kit=inum(d.kit,0,0,1);o.uid=inum(d.uid,0,0,big);
   o.kits=[0,1].map(n=>{const k=Array.isArray(d.kits)?d.kits[n]:null;if(!isObj(k))return null;const g={};if(isObj(k.gear))for(const [id] of SLOTS){const i=cleanItem(k.gear[id],id);if(i)g[id]=i}return{gear:g,pet:o.pets[k.pet]?k.pet:null,sk:[0,1,2].map(m=>Array.isArray(k.sk)&&o.skills[k.sk[m]]&&k.sk.indexOf(k.sk[m])===m?k.sk[m]:null)}});
   // у сохранений до этапа 4 счётчиков нет: восстанавливаем их по прогрессу; q=-1 — зачесть всё сделанное
   const had=isObj(d.cnt),c=had?d.cnt:{},wore=Object.keys(o.gear).length,old4=o.rank>=2;
-  const guess={dis:Math.max(0,o.chops-12),wear:wore,fights:o.stage-1,auto:old4?o.chops:0,attr:0,fav:Array.isArray(d.fav)&&d.fav.length?1:0,sets:o.rank>=3?1:0,days:old4?1:0,chests:0,eggs:0,fed:0,equip:0};
+  const guess={dis:Math.max(0,o.chops-12),wear:wore,fights:o.stage-1,auto:old4?o.chops:0,attr:0,fav:Array.isArray(d.fav)&&d.fav.length?1:0,sets:o.rank>=3?1:0,days:old4?1:0,chests:0,eggs:0,fed:0,equip:0,sent:0,crops:0,beast:0};
   o.cnt={};for(const k in guess)o.cnt[k]=inum(c[k],guess[k],0,big);
   // выполненные задания хранятся по именам, чтобы новые можно было вставлять в середину цепочки
   const ids=QUESTS.map(qid),first=QUESTS.filter(q=>!q[5]).map(qid);
@@ -423,13 +475,14 @@ function passes(i,f=curSet()){
 const treeCost=()=>TREE_UP[s.tree-1][0],treeMs=()=>TREE_UP[s.tree-1][1]*1000;
 const peachCap=()=>Math.min(CAP_MAX,CAP_BASE+CAP_RANK*s.rank);
 function tick(){
-  const now=Date.now();
+  const now=gnow();
   if(now<s.t)s.t=now;
+  gardenTick(now);
   const n=Math.floor((now-s.t)/REGEN);
   if(n>0){if(s.peaches<peachCap())s.peaches=Math.min(peachCap(),s.peaches+n);s.t+=n*REGEN}
   if(s.up&&now>=s.up){s.up=0;s.tree=Math.min(TREE_MAX,s.tree+1);say(250,60,"Дерево "+s.tree+" ур.!","#ffe27a");if(TREE_LOOK.includes(s.tree)){say(200,35,"Новый облик!","#fff");glow=1.6}save()}
 }
-const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;return h?h+"ч "+m+"м":m?m+"м "+c+"с":c+"с"};
+const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;return h?h+"ч"+(m?" "+m+"м":""):m?m+"м"+(c?" "+c+"с":""):c+"с"};
 
 /* ===== БОЙ ===== */
 function enemy(n,guard){
@@ -445,11 +498,12 @@ function enemy(n,guard){
   return o;
 }
 // Бой идёт по событиям: экран показывает их по одному, а пропуск и советы прогоняют разом
-function* duel(A,B){
-  const f=FIGHT,F=[A,B].map(o=>({...o,r:{...o.r},sk:o.sk||[],max:o.hp,stun:false,safe:0,shield:1,guard:0,guardN:0,en:o.sk&&o.sk.length?SK.start:0,turn:0,dbl:false,buff:{},burn:0,burnN:0,dealt:0,casts:0,petN:0,extra:0,cnt:Object.fromEntries(AK.map(k=>[k,0]))}));
+function* duel(A,B,opt={}){
+  const f=FIGHT,rounds=opt.rounds||f.rounds;let R=1;
+  const F=[A,B].map(o=>({...o,r:{...o.r},sk:o.sk||[],max:o.hp,stun:false,safe:0,shield:1,guard:0,guardN:0,en:(o.sk&&o.sk.length?SK.start:0)+(o.en0||0),turn:0,dbl:false,buff:{},burn:0,burnN:0,dealt:0,casts:0,petN:0,extra:0,cnt:Object.fromEntries(AK.map(k=>[k,0]))}));
   const chance=(i,k)=>F[i].p[k]>0?Math.min(90,Math.max(0,F[i].p[k]-F[1-i].r[k])*(F[i].buff[k]>0?SK.buffX:1)):0;
   const fire=(i,k,m=1)=>{const ok=Math.random()*100<chance(i,k)*m;if(ok)F[i].cnt[k]++;return ok};
-  const ev=(on,text,o={})=>({on,text,hp:F.map(v=>Math.max(0,v.hp/v.max)),en:F.map(v=>Math.min(1,v.en/SK.full)),...o}); // on — над кем показать
+  const ev=(on,text,o={})=>({on,text,hp:F.map(v=>Math.max(0,v.hp/v.max)),en:F.map(v=>Math.min(1,v.en/SK.full)),round:R,dealt:F[0].dealt,...o}); // on — над кем показать
   const end=(win,round,limit=false)=>({win,round,limit,dealt:F.map(v=>Math.round(v.dealt)),cnt:F.map(v=>v.cnt),casts:F.map(v=>v.casts),petN:F.map(v=>v.petN),extra:F.map(v=>Math.round(v.extra)),left:F.map(v=>Math.max(0,v.hp/v.max))});
   const quick=i=>Math.min(f.aglMax,Math.max(0,F[1-i].agl/F[i].agl-1)*f.aglGraze); // ловкий чаще уводит удар вскользь
   const over=()=>F[0].hp<=0||F[1].hp<=0;
@@ -492,12 +546,14 @@ function* duel(A,B){
     else if(k==="stun"){d.stun=true;yield ev(1-i,q[1]+" Оглушение -"+num(bite(v)),o)}
     else{for(const z of AK)d.r[z]-=v;yield ev(1-i,q[1]+" Слабость -"+num(bite(.8)),o)}
   }
+  if(opt.hp0)F[0].hp=Math.max(1,F[0].max*opt.hp0);
   const order=A.agl>=B.agl?[0,1]:[1,0];
   F[order[1]].shield=1-f.shield;
   if(F[order[1]].sk.length)F[order[1]].en+=SK.second[Math.floor(Math.random()*3)]; // и немного энергии, иначе первый навык решал бы бой
   yield ev(order[1],"Щит на 1-й раунд",{note:true});
   const done=round=>F[0].hp<=0?end(false,round):F[1].hp<=0?end(true,round):null;
-  for(let round=1;round<=f.rounds;round++){
+  for(let round=1;round<=rounds;round++){
+    R=round;
     for(const i of order){
       if(F[i].stun){F[i].stun=false;F[i].safe=f.stunSafe;continue}
       if(F[i].safe)F[i].safe--;
@@ -514,7 +570,7 @@ function* duel(A,B){
     for(const v of F){if(v.guardN>0)v.guardN--;for(const k in v.buff)if(v.buff[k]>0)v.buff[k]--}
     if(F[1].rule==="heal"&&round%RULE_N.healEvery===0){const h=Math.min(F[1].max-F[1].hp,F[1].max*RULE_N.heal);F[1].hp+=h;if(h>=1)yield ev(1,"+"+num(Math.round(h)),{heal:true})}
   }
-  return end(F[0].hp/F[0].max>=F[1].hp/F[1].max,f.rounds,true); // время вышло: решает доля здоровья
+  return end(F[0].hp/F[0].max>=F[1].hp/F[1].max,rounds,true); // время вышло: решает доля здоровья
 }
 function fightOut(a,b){const g=duel(a,b);let v;while(!(v=g.next()).done);return v.value}
 const winRate=(a,b,n=160)=>{let w=0;for(let i=0;i<n;i++)w+=fightOut(a,b).win;return w/n*100};
@@ -607,6 +663,90 @@ function reward(guard){
   return o;
 }
 
+/* ===== САД ===== */
+const hogs=()=>hogsAt(s.rank),hogsBusy=()=>s.gar.beds.reduce((a,b)=>a+(b?b.h:0),0),hogsFree=()=>Math.max(0,hogs()-hogsBusy());
+const bedMs=(lv,h)=>BED_MIN[lv-1]*6e4*(h>1?HOG_FAST:1);
+const bedEnd=b=>b.at+bedMs(b.lv,b.h),bedDone=b=>!!b&&b.h>0&&gnow()>=bedEnd(b);
+// урожай грядки: [персики, камни, вода, яйца, плоды]
+function bedGain(b){
+  const l=b.lv-1,t=Math.min(GAR_STONE.length,s.tree)-1;
+  return b.k===0?[Math.round(peachCap()*BED_PEACH[l]),0,0]:b.k===1?[0,Math.round(GAR_STONE[t]*BED_X[l]),0]:b.k===2?[0,0,Math.max(1,Math.round(GAR_WATER[t]*BED_WX[l]))]:b.k===3?[0,0,0,0,BED_FRUIT[l]]:[0,0,0,BED_EGG[l]];
+}
+const pickW=w=>{let u=Math.random()*w.reduce((a,b)=>a+b),n=0;while(u>=w[n])u-=w[n++];return n};
+const newBed=()=>({k:pickW(BEDS.map(b=>b[2])),lv:pickW(BED_W)+1,h:0,at:0});
+// новое поле получают только грядки, где никто не работает
+function fillField(){
+  const g=s.gar;g.beds=g.beds.map(b=>b&&b.h?b:newBed());
+  for(const b of g.beds)if(!b.h&&b.k!==0&&g.beds.filter(v=>v.k===0).length<PEACH_MIN)b.k=0; // персики есть на каждом поле
+}
+function gardenTick(now){
+  if(!isOpen("garden"))return;
+  if(!s.gar.t){s.gar.t=now;fillField();save()}
+  else if(now-s.gar.t>=FIELD_MS){s.gar.t+=Math.floor((now-s.gar.t)/FIELD_MS)*FIELD_MS;fillField();save()}
+}
+function sendHogs(n,h){const b=s.gar.beds[n];if(!b||b.h||hogsFree()<h)return false;b.h=h;b.at=gnow();s.cnt.sent++;save();return true}
+function callHogs(n){const b=s.gar.beds[n];if(b&&b.h&&!bedDone(b)){b.h=0;b.at=0;save()}}
+function reap(){
+  const sum=[0,0,0,0,0];let n=0;
+  s.gar.beds.forEach((b,i)=>{if(bedDone(b)){bedGain(b).forEach((v,k)=>sum[k]+=v);s.gar.beds[i]=null;n++}});
+  if(n){give(sum);s.cnt.crops+=n;save()}
+  return n?sum:null;
+}
+function waterField(){if(s.water<FIELD_WATER||s.gar.beds.every(b=>b&&b.h))return false;s.water-=FIELD_WATER;fillField();save();return true}
+
+/* ===== БАШНЯ И ЗВЕРЬ ===== */
+const buffN=()=>s.tow.buffs.reduce((a,k)=>(a[k]=(a[k]||0)+1,a),{});
+// в башню и к зверю герой идёт в наборе «Башня», если он собран
+function towHero(){
+  const k=kitAt(1)||packKit(),o=heroStats(k.gear,k.pet,k.sk);o.en0=0;o.regen=0;
+  for(const id of s.tow.buffs)BUFFS.find(b=>b[0]===id)[4](o);
+  for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]);
+  for(const k of AK)o.p[k]=Math.min(75,o.p[k]);
+  o.en0=Math.min(75,o.en0);return o;
+}
+function towFoe(f){const e=enemy(f,false);for(const k of ["atk","hp","def","agl"])e[k]=Math.round(e[k]*TOW.ease*(k==="agl"?1:Math.pow(TOW.grow,f/TOW.step)));return e}
+const towStarts=()=>{const t=s.tow,a=[1];if(t.rec>TOW.back)a.push(t.rec-TOW.back);if(t.best>=TOW.step)a.push(Math.floor(t.best/TOW.step)*TOW.step+1);return[...new Set(a)].sort((x,y)=>y-x).slice(0,2)};
+function towStart(f){
+  const t=s.tow;if(t.run||t.got||t.tries<1||!towStarts().includes(f))return false;
+  t.tries--;t.run=true;t.floor=f;t.hp=1;
+  t.picks=Math.max(0,Math.floor((f-1)/TOW.step)-t.used);t.used+=t.picks;t.pack=Math.max(1,Math.ceil(t.picks/5)); // за пропущенные этажи усиления не теряются
+  towOffer();save();return true;
+}
+function towOffer(){const t=s.tow;if(t.picks>0&&!t.offer){const n=buffN(),l=BUFFS.map(b=>b[0]).filter(k=>!BUFF_MAX[k]||(n[k]||0)<BUFF_MAX[k]).sort(()=>Math.random()-.5);t.offer=l.slice(0,3)}}
+// если выборов накопилось много, каждый даёт сразу несколько одинаковых усилений: не больше 5 нажатий
+const pickX=id=>{const n=Math.min(s.tow.pack,s.tow.picks);return id==="heal"?1:Math.max(1,Math.min(n,BUFF_MAX[id]?BUFF_MAX[id]-(buffN()[id]||0):n))};
+function towPick(id){
+  const t=s.tow;if(!t.offer||!t.offer.includes(id))return;
+  const all=Math.min(t.pack,t.picks);for(let i=pickX(id);i>0;i--)t.buffs.push(id);if(id==="heal")t.hp=Math.min(1,t.hp+.4);
+  t.offer=null;t.picks-=all;towOffer();save();
+}
+function towResult(res,me){
+  const t=s.tow;
+  if(res.win){
+    t.hp=Math.min(1,Math.max(.01,res.left[0])+me.regen);t.best=Math.max(t.best,t.floor);t.max=Math.max(t.max,t.best);
+    if(t.floor%TOW.step===0&&t.used<t.floor/TOW.step){if(!t.picks)t.pack=1;t.picks++;t.used++;towOffer()}
+    t.floor++;
+  }else{t.run=false;t.offer=null;t.picks=0}
+}
+function towClaim(){
+  const t=s.tow;if(t.got||t.best<1)return null;
+  t.got=true;t.run=false;t.offer=null;t.picks=0;
+  const z=towPrize(t.best);give(z);const n=1+Math.floor(t.best/40),l=[];
+  for(let i=0;i<n;i++)l.push(learn());
+  save();return{z,l};
+}
+function beastFoe(){
+  const e=enemy(Math.max(20,s.stage),false);
+  e.name="Большой зверь";e.kind=14;e.rule="";e.boss=true;e.hp=BEAST.hp;e.def=0;e.atk=Math.round(e.atk*BEAST.atk);e.sk=[];
+  for(const k of AK){e.p[k]=0;e.r[k]=0}
+  return e;
+}
+function beastResult(res){
+  const d=res.dealt[0],b=s.beast;b.last=d;s.cnt.beast++;
+  const z=beastPrize(d),rec=d>b.rec;if(rec)b.rec=d;
+  give(z);return{z,rec,tier:beastTier(d)};
+}
+
 /* ===== ЗАДАНИЯ ===== */
 const prizeText=([p,c,w,e,f])=>[p&&"+"+num(p)+"🍑",c&&"+"+num(c)+"💎",w&&"+"+w+"💧",e&&"+"+e+"🥚",f&&"+"+f+"🍏"].filter(Boolean).join(" ");
 const give=([p,c,w,e=0,f=0])=>{s.peaches+=p;s.stones+=c;s.water+=w;s.eggs+=e;s.fruit+=f};
@@ -633,7 +773,7 @@ function catchUp(){
   if(text)show("caught",text+'<div class="row"><button data-a="close" class="main">Отлично</button></div>');
 }
 // День меняется в полночь по часам телефона. Невзятые награды прошлого дня выдаются сами
-const dayKey=()=>{const d=new Date(Date.now()),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
+const dayKey=()=>{const d=new Date(gnow()),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
 const dayProg=n=>METER[DAILY[n][1]]()-s.day.base[DAILY[n][1]];
 const dayDone=n=>dayProg(n)>=DAILY[n][2];
 const chestReady=()=>!s.day.chest&&DAILY.every((_,n)=>dayDone(n));
@@ -645,6 +785,11 @@ function dayRoll(){
   const k=dayKey(),gap=s.day.d?(Date.parse(k)-Date.parse(s.day.d))/864e5:1;
   if(gap===0||gap===-1)return; // часы перевели чуть назад: второго дня не будет
   if(s.day.d&&isOpen("day")){DAILY.forEach((_,n)=>claimDay(n));claimChest()}
+  if(isOpen("tower")){
+    const had=s.tow.best;towClaim(); // забытая награда выдаётся сама
+    s.tow={run:false,floor:1,hp:1,picks:0,pack:1,used:0,buffs:[],offer:null,best:0,rec:had||s.tow.rec,max:s.tow.max,tries:TOW.tries,got:false};
+    s.beast.tries=BEAST.tries;
+  }
   s.day={d:k,base:{},got:DAILY.map(()=>false),chest:false};
   for(const [,m] of DAILY)s.day.base[m]=METER[m]();
   save();
@@ -665,16 +810,16 @@ function hud(){
   html("sets",FSETS.map(([ic,nm],n)=>`<button data-f="${n}" class="${n===s.fi?"on":""}" aria-label="Фильтр: ${nm}">${ic}</button>`).join(""));
   $("mul").style.display=multiMax()>1&&!battle?"flex":"none";
   html("mul",[1,2,3].slice(0,multiMax()).map(n=>`<button data-m="${n}" class="${n===multi()?"on":""}" aria-label="Рубить по ${n}">×${n}</button>`).join(""));
-  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":resLeft()>0?"Есть очки стойкости: нажми ⚔️ вверху":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
-  const side=[["pets","🐾",s.eggs>0,1],["skills","✨",s.sk.includes(null)&&Object.keys(s.skills).some(k=>!s.sk.includes(k)),2],["kits","🎒",false,4]].filter(a=>s.rank>=a[3]);
+  html("hint",msg||(lag()>60000?"Часы телефона отстали: игра продолжит отсчёт через "+clock(lag()):maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":resLeft()>0?"Есть очки стойкости: нажми ⚔️ вверху":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(gnow()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  const side=[["pets","🐾",s.eggs>0,1],["skills","✨",s.sk.includes(null)&&Object.keys(s.skills).some(k=>!s.sk.includes(k)),2],["kits","🎒",false,4],["garden","🌱",s.gar.beds.some(b=>b&&(bedDone(b)||!b.h&&hogsFree()>0)),4],["tower","🗼",!s.tow.got&&(s.tow.tries>0||s.tow.run||s.tow.best>0)||s.beast.tries>0,5]].filter(a=>s.rank>=a[3]);
   $("side").style.display=side.length&&!battle?"flex":"none";
   html("side",side.map(([k,ic,on])=>`<button data-w="${k}" class="${isOpen(k)?on?"new":"":"no"}" aria-label="${OPEN[k].name}">${ic}</button>`).join(""));
   $("fx").style.display=battle?"flex":"none";
-  if(battle)html("fx",[1,2].map(n=>`<button data-s="${n}" class="${s.spd===n?"on":""}" aria-label="Скорость ${n}">×${n}</button>`).join("")+(battle.skip?`<button data-s="0" aria-label="Пропустить бой">⏭</button>`:""));
+  if(battle)html("fx",(battle.mode==="tower"?`<button data-s="stop" class="${climb?"":"on"}" aria-label="Остановиться после этого этажа">✋</button>`:"")+[1,2].map(n=>`<button data-s="${n}" class="${s.spd===n?"on":""}" aria-label="Скорость ${n}">×${n}</button>`).join("")+(battle.skip?`<button data-s="0" aria-label="Пропустить бой">⏭</button>`:""));
   html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
   const door=(id,k,open,shut)=>{const ok=isOpen(k);$(id).classList.toggle("lock",!ok);html(id,ok?open:"🔒 "+shut+"<small>"+needOf(k)+"</small>")};
   door("auto","auto",auto?"⏸ Стоп":"▶ Авто","Авто");door("filter","auto","⚙️ Фильтр","Фильтр");
-  door("tree","tree",(s.up?"⏳ "+clock(s.up-Date.now()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""),"Дерево");
+  door("tree","tree",(s.up?"⏳ "+clock(s.up-gnow()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""),"Дерево");
   questHud();
   html("fight",maxed()?"🔥 Прорыв":"⚔️ Бой "+s.stage);
   for(const id of ["chop","auto","filter","tree","fight","powerBtn","menu","quest","tasks"])$(id).disabled=!!battle;
@@ -714,10 +859,67 @@ function putSkill(id){
   if(at>=0)s.sk[at]=s.sk[n]; // навык уже стоит: меняем ячейки местами
   s.sk[n]=id;cell=-1;s.cnt.equip=1;save();
 }
+let bedSel=-1;
+const left=ms=>clock(Math.max(0,ms));
+function showGarden(note=""){
+  const g=s.gar,free=hogsFree(),b=g.beds[bedSel],nx=HOGS.find(h=>h[0]>s.rank),ready=g.beds.filter(bedDone).length;
+  const gain=b=>{const z=bedGain(b);return"+"+num(z.find(v=>v>0)||0)};
+  show("garden",`<h2>🌱 Сад <small style="float:right">🦔 ${free} из ${hogs()} свободно</small></h2>
+  <p>Новое поле через <b data-end="${g.t+FIELD_MS}">${left(g.t+FIELD_MS-gnow())}</b>. Ежи работают и при закрытой игре.${nx?" Ещё один ёж придёт за "+nx[0]+"-й прорыв.":""}</p>
+  ${note?`<div class="warn good">${note}</div>`:""}
+  <div class="beds">${g.beds.map((b,n)=>{if(!b)return`<button disabled class="no"><i>🟫</i>собрано</button>`;const d=bedDone(b),v=BEDS[b.k];return`<button data-a="bed:${n}" class="${n===bedSel?"on":""} ${d?"done":""}" data-lv="${b.lv}"><u>${"★".repeat(b.lv)}</u><i>${v[0]}</i>${gain(b)}<small>${d?"Готово!":b.h?`${"🦔".repeat(b.h)} <span data-end="${bedEnd(b)}">${left(bedEnd(b)-gnow())}</span>`:clock(bedMs(b.lv,1))}</small></button>`}).join("")}</div>
+  ${b&&!b.h?`<div class="row"><button data-a="hog1" ${free>=1?"":"disabled"} class="main">🦔 ${clock(bedMs(b.lv,1))}</button><button data-a="hog2" ${free>=2?"":"disabled"}>🦔🦔 ${clock(bedMs(b.lv,2))}</button></div>`:b&&!bedDone(b)?`<div class="row"><button data-a="hog0">Вернуть ежей, работа пропадёт</button></div>`:`<p>${free?"Нажми грядку, чтобы отправить ежей. Вдвоём быстрее, но другая грядка подождёт.":"Все ежи заняты."}</p>`}
+  <div class="row"><button data-a="reap" class="${ready?"main":""}" ${ready?"":"disabled"}>Собрать${ready?": "+ready:""}</button><button data-a="field" ${s.water>=FIELD_WATER&&!g.beds.every(b=>b&&b.h)?"":"disabled"}>Новое поле ${FIELD_WATER}💧</button></div>
+  <div class="row"><button data-a="close">Закрыть</button></div>`);
+}
+let climb=true;
+function showTower(tab="tower",note=""){
+  const t=s.tow,bn=buffN(),z=towPrize(t.best);
+  const tabs=`<div class="tabs" style="grid-template-columns:1fr 1fr"><button data-a="tw:tower" class="${tab==="tower"?"on":""}">🗼 Башня</button><button data-a="tw:beast" class="${tab==="beast"?"on":""}">🦣 Большой зверь</button></div>`;
+  if(tab==="beast"){
+    const b=s.beast;
+    show("beast",`${tabs}<p>За ${BEAST.rounds} раундов нанеси как можно больше урона. Чем больше урон, тем лучше награда за каждую попытку.</p>
+    <table><tr><td>Рекорд</td><td>${b.rec?num(b.rec):"—"}</td></tr><tr><td>Прошлый раз</td><td>${b.last?num(b.last):"—"}</td></tr><tr><td>Попыток сегодня</td><td>${b.tries} из ${BEAST.tries}</td></tr>${b.rec?`<tr><td>Награда за рекорд</td><td>${prizeText(beastPrize(b.rec))}</td></tr>`:""}</table>
+    ${note?`<div class="warn good">${note}</div>`:""}<p>Рекорд виден только тебе. Герой идёт в наборе «Башня», если он собран.</p>
+    <div class="row"><button data-a="close">Закрыть</button><button data-a="hunt" class="main" ${b.tries?"":"disabled"}>${b.tries?"В бой":"Завтра снова"}</button></div>`);
+    return;
+  }
+  const foe=t.run&&!t.offer?towFoe(t.floor):null,me=foe?towHero():null;
+  const have=t.buffs.length?`<p>Усиления до конца дня: ${Object.keys(bn).map(k=>{const b=BUFFS.find(v=>v[0]===k);return b[1]+(bn[k]>1?"×"+bn[k]:"")}).join(" ")}</p>`:"";
+  let body;
+  if(t.got)body=`<div class="warn good">Награда за сегодня получена. Лучший этаж: ${t.best}.</div><p>Завтра можно начать сразу с этажа ${Math.max(1,t.best-TOW.back)}.</p><div class="row"><button data-a="close" class="main">Закрыть</button></div>`;
+  else if(t.offer)body=`<p>Выбери усиление${t.picks>1?", осталось "+Math.ceil(t.picks/t.pack):""}. Оно действует до конца дня.</p>${t.offer.map(k=>{const b=BUFFS.find(v=>v[0]===k);return`<button data-a="buff:${k}" class="sk" style="border-color:var(--main)"><i>${b[1]}</i><span>${b[2]}${pickX(k)>1?" ×"+pickX(k):""}<small>${b[3]}</small></span></button>`}).join("")}${have}<div class="row"><button data-a="close">Позже</button></div>`;
+  else if(t.run)body=`<table><tr><th>Этаж ${t.floor}</th><th>Ты</th><th>Враг</th></tr><tr><td>Мощь</td><td>${num(powerOf(me))}</td><td>${num(powerOf(foe))}</td></tr><tr><td>Здоровье</td><td>${Math.round(t.hp*100)}%</td><td>100%</td></tr></table><p>${foe.rule?"👑 ":""}${foe.name}${foe.rule?". "+RULES[foe.rule][0]+": "+RULES[foe.rule][1]:""}</p>${have}<div class="row"><button data-a="fly">⏩ Лёгкие этажи</button><button data-a="climb" class="main">Подниматься</button></div><div class="row"><button data-a="close">Закрыть</button></div>`;
+  else{const st=towStarts();body=`<p>Попыток сегодня: <b>${t.tries} из ${TOW.tries}</b>. ${t.best?"Лучший этаж сегодня: <b>"+t.best+"</b>.":t.rec?"Прошлый рекорд: <b>"+t.rec+"</b>.":""}</p><p>Здоровье между этажами не восстанавливается. Каждые ${TOW.step} этажей даётся усиление на весь день. После поражения можно начать снова, усиления останутся.</p>${have}
+    ${t.tries?`<div class="row">${st.map((f,i)=>`<button data-a="from:${f}" class="${i?"":"main"}">Начать с этажа ${f}</button>`).join("")}</div>`:""}
+    ${t.best?`<div class="row"><button data-a="prize" class="${t.tries?"":"main"}">Забрать: ${prizeText(z)} и свитки: ${1+Math.floor(t.best/40)}</button></div><p>После этого башня закроется до завтра. Если забудешь, награда придёт сама в полночь.</p>`:""}<div class="row"><button data-a="close">Закрыть</button></div>`}
+  show("tower",`${tabs}${note?`<div class="warn ${note[0]==="!"?"":"good"}">${note.replace("!","")}</div>`:""}${body}`);
+}
+function towFight(){
+  if(!s.tow.run||s.tow.offer)return;
+  const me=towHero(),e=towFoe(s.tow.floor);
+  close();msg="";run=null;
+  battle={g:duel(me,e,{hp0:s.tow.hp}),me,e,mode:"tower",hp:[s.tow.hp,1],en:[0,0],petHit:0,wait:.3,end:0,lunge:[0,0],skip:powerOf(me)>=powerOf(e)*SKIP_X};hud();
+}
+// мгновенно проходит этажи, пока герой намного сильнее врага
+function towFly(){
+  let n=0;
+  while(s.tow.run&&!s.tow.offer&&n<500){
+    const me=towHero(),e=towFoe(s.tow.floor);if(powerOf(me)*Math.sqrt(s.tow.hp)<powerOf(e)*TOW.easy)break;
+    const g=duel(me,e,{hp0:s.tow.hp});let v;while(!(v=g.next()).done);
+    s.cnt.fights++;towResult(v.value,me);n++;
+  }
+  save();return n;
+}
+function huntBeast(){
+  if(s.beast.tries<1)return;
+  s.beast.tries--;const me=towHero(),e=beastFoe();save();close();msg="";run=null;
+  battle={g:duel(me,e,{rounds:BEAST.rounds}),me,e,mode:"beast",hp:[1,1],en:[0,0],petHit:0,wait:.4,end:0,lunge:[0,0],skip:false,dealt:0,round:1};hud();
+}
 const KIT_N=["Походы","Башня"];
 function showKits(note=""){
   const box=n=>{const k=kitAt(n),on=n===s.kit;return`<div class="it" style="margin-top:8px;border-color:${on?"var(--main)":"var(--line)"}"><b>🎒 ${KIT_N[n]}${on?" · надет":""}</b>${k?`Мощь ${num(powerOf(heroStats(k.gear,k.pet,k.sk)))}<div>Питомец: ${k.pet?petOf(k.pet)[1]+" "+petOf(k.pet)[2]:"нет"}</div><div>Навыки: ${k.sk.map(id=>id?skOf(id)[1]:"—").join(" ")}</div>`:"Пока пустой. Сначала станет копией первого."}${on?"":`<div class="row" style="margin-top:8px"><button data-a="kit:${n}" class="main">Надеть</button></div>`}</div>`};
-  show("kits",`<h2>🎒 Наборы</h2><p>В наборе хранятся вещи, питомец и навыки. Новые вещи надеваются в тот набор, который сейчас на тебе. Башня откроется позже, а пока второй набор можно надевать и в походы.</p>${note?`<div class="warn good">${note}</div>`:""}${box(0)}${box(1)}<div class="row"><button data-a="pull" ${s.kits[1-s.kit]?"":"disabled"}>Взять лучшее из другого</button><button data-a="close">Закрыть</button></div>`);
+  show("kits",`<h2>🎒 Наборы</h2><p>В наборе хранятся вещи, питомец и навыки. Новые вещи надеваются в тот набор, который сейчас на тебе. В башню и к Большому зверю герой всегда идёт в наборе «Башня», если он собран.</p>${note?`<div class="warn good">${note}</div>`:""}${box(0)}${box(1)}<div class="row"><button data-a="pull" ${s.kits[1-s.kit]?"":"disabled"}>Взять лучшее из другого</button><button data-a="close">Закрыть</button></div>`);
 }
 function questHud(){
   const q=curQuest(),all=!q,done=questDone();
@@ -741,6 +943,8 @@ function questTap(){
   else if(go==="fav")afterSwing(showStats);
   else if(go==="filter")locked("sets")||afterSwing(showFilter);
   else if(go==="pets")locked("pets")||afterSwing(()=>showPets());
+  else if(go==="garden")locked("garden")||afterSwing(()=>{bedSel=-1;showGarden()});
+  else if(go==="tower"||go==="beast")locked("tower")||afterSwing(()=>showTower(go));
   else if(go==="skills")locked("skills")||afterSwing(()=>showSkills());
   else if(go==="day")afterSwing(()=>showTasks("day"));
   else if(go==="auto"&&!auto){pulse("auto");tell("Нажми «Авто»: слабые вещи разберутся сами")}
@@ -799,7 +1003,7 @@ function showTree(){
   show("tree",`<h2>🌳 Дерево, уровень ${s.tree}</h2><p>Чем выше уровень, тем более редкие вещи падают.</p>
   <table><tr><th>Редкость</th><th>Сейчас</th><th>${b?"Уровень "+(s.tree+1):""}</th></tr>${RAR.map((r,q)=>`<tr><td style="color:${r[1]}">${r[0]}</td><td>${pc(a[q])}</td><td>${b?pc(b[q]):""}</td></tr>`).join("")}</table>
   ${s.tree>=14?`<p>«Древний» падает со звёздами, каждая добавляет силы: ${STAR_CH.map((c,n)=>(n+1)+"✦ "+Math.round(c*100)+"%").join(", ")}.</p>`:""}
-  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-Date.now())+"</b>. Растёт и при закрытой игре.":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(treeMs())+"."+(s.stones<treeCost()?" Не хватает "+num(treeCost()-s.stones)+" 💎: разбирай вещи.":""):"Максимальный уровень!"}${b&&TREE_LOOK.some(l=>l>s.tree)?" Новый облик на "+TREE_LOOK.find(l=>l>s.tree)+" уровне.":""}</p>
+  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-gnow())+"</b>. Растёт и при закрытой игре.":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(treeMs())+"."+(s.stones<treeCost()?" Не хватает "+num(treeCost()-s.stones)+" 💎: разбирай вещи.":""):"Максимальный уровень!"}${b&&TREE_LOOK.some(l=>l>s.tree)?" Новый облик на "+TREE_LOOK.find(l=>l>s.tree)+" уровне.":""}</p>
   ${s.up?`<div class="row"><button data-a="water" class="main" ${s.water?"":"disabled"}>💧 −5 мин</button><button data-a="water10" ${s.water>=10?"":"disabled"}>💧×10 −50 мин</button></div>`:""}
   <div class="row"><button data-a="close">Закрыть</button>${b&&!s.up?`<button data-a="grow" class="main" ${treeReady()?"":"disabled"}>Улучшить</button>`:""}</div>`);
 }
@@ -863,6 +1067,11 @@ function skipFight(){
 }
 function finishBattle(res,fast){
   const b=battle;b.res=res;s.cnt.fights++;b.end=fast?.01:1;
+  if(b.mode==="tower"){
+    if(res.win){b.hp[1]=0;say(180,80,"Этаж "+s.tow.floor+" пройден!","#b9ff8a");b.end=fast?.01:.55/s.spd}else say(180,80,"Поражение","#ff8f85");
+    towResult(res,b.me);save();return;
+  }
+  if(b.mode==="beast"){b.gain=beastResult(res);say(180,80,"Урон "+num(res.dealt[0])+"!","#ffe27a");save();return}
   if(res.win){b.hp[1]=0;b.gain=reward(b.guard);say(180,80,"Победа!","#b9ff8a")}
   else say(180,80,res.limit?"Время вышло":"Поражение","#ff8f85");
   save();
@@ -870,10 +1079,18 @@ function finishBattle(res,fast){
 function stepBattle(){
   const b=battle,r=b.g.next();
   if(r.done){finishBattle(r.value);return}
-  const v=r.value;b.hp=v.hp;b.en=v.en;if(v.pet===0)b.petHit=1;
+  const v=r.value;b.hp=v.hp;b.en=v.en;b.dealt=v.dealt;b.round=v.round;if(v.pet===0)b.petHit=1;
   if(v.by!==undefined){b.lunge[v.by]=1;shake=v.soft?.4:1}
   const tx=v.on===1?258:112;for(const f of texts)if(Math.abs(f.x-tx)<40)f.y-=20; // прежние надписи поднимаются, чтобы не слипались
   say(tx+rand(-8,8),150,v.text,v.pet!==undefined?"#ffd0f0":v.skill&&!v.heal?"#dcb0ff":v.heal?"#9dff8a":v.crit?"#ffe27a":v.note||v.soft?"#a9e6ff":"#fff");
+}
+function battleOver(b){
+  if(b.mode==="tower"){
+    if(!b.res.win)showTower("tower",`!Дальше этажа ${s.tow.floor} не пройти. ${advise({...b.me},b.e,b.res).text}`);
+    else if(climb&&s.tow.run&&!s.tow.offer)towFight();
+    else showTower();
+  }else if(b.mode==="beast")showTower("beast",`Урон ${num(b.res.dealt[0])}${b.gain.rec?", новый рекорд!":""}<br>${prizeText(b.gain.z)}`);
+  else showAfter(b);
 }
 function showAfter(b){
   const v=b.res,g=b.gain,tip=v.win?(b.guard?"Выбери стойкость и расти дальше.":winTip(v)):advise(b.me,b.e,v).text,pc=x=>Math.round(x*100)+"%";
@@ -919,6 +1136,7 @@ async function pasteCode(){
   const mine=s;s=incoming;const pw=power();s=mine;
   show("import",`<h2>Загрузить этот прогресс?</h2><table><tr><th></th><th>Сейчас</th><th>Из кода</th></tr><tr><td>Уровень</td><td>${s.lvl}</td><td>${incoming.lvl}</td></tr><tr><td>Мощь</td><td>${num(power())}</td><td>${num(pw)}</td></tr><tr><td>Дерево</td><td>${s.tree}</td><td>${incoming.tree}</td></tr><tr><td>Бой</td><td>${s.stage}</td><td>${incoming.stage}</td></tr></table><p>Текущий прогресс на этом телефоне заменится.</p><div class="row"><button data-a="menu">Отмена</button><button data-a="load" class="main">Загрузить</button></div>`);
 }
+function act(k){if(k==="reap"){const z=reap();bedSel=-1;showGarden(z?"Собрано: "+prizeText(z):"");hud()}}
 $("card").addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b||b.disabled)return;
   const a=b.dataset.a;
@@ -935,6 +1153,18 @@ $("card").addEventListener("click",e=>{
   else if(a.startsWith("day:")){claimDay(+a.slice(4));showTasks("day");hud()}
   else if(a==="chest"){claimChest();showTasks("day");hud()}
   else if(a.startsWith("ach:")){claimAch(a.slice(4));showTasks("ach");hud()}
+  else if(a.startsWith("bed:")){const n=+a.slice(4);if(bedDone(s.gar.beds[n]))act("reap");else{bedSel=bedSel===n?-1:n;showGarden()}}
+  else if(a==="hog1"||a==="hog2"){if(sendHogs(bedSel,a==="hog1"?1:2))bedSel=-1;showGarden();hud()}
+  else if(a==="hog0"){callHogs(bedSel);bedSel=-1;showGarden();hud()}
+  else if(a==="reap")act("reap");
+  else if(a==="field"){if(waterField()){bedSel=-1;showGarden("Поле обновилось");hud()}}
+  else if(a.startsWith("tw:"))showTower(a.slice(3));
+  else if(a.startsWith("from:")){if(towStart(+a.slice(5)))showTower();hud()}
+  else if(a.startsWith("buff:")){towPick(a.slice(5));showTower()}
+  else if(a==="climb"){climb=true;towFight()}
+  else if(a==="fly"){const n=towFly();showTower("tower",n?"Пройдено этажей: "+n:"!Лёгких этажей больше нет, поднимайся сам");hud()}
+  else if(a==="prize"){const o=towClaim();if(o)showTower("tower",prizeText(o.z)+"<br>📜 "+o.l.join(", "));hud()}
+  else if(a==="hunt")huntBeast();
   else if(a==="egg"){const o=openEgg();if(o)showPets(o.id,petOf(o.id)[1]+" "+petOf(o.id)[2]+". "+o.note);hud()}
   else if(a.startsWith("pet:"))showPets(a.slice(4));
   else if(a==="take"){s.pet=petSel;save();showPets();hud()}
@@ -949,7 +1179,7 @@ $("card").addEventListener("click",e=>{
   else if(a==="menu"){resetStep=0;incoming=null;showMenu()}
   else if(a==="load"){if(incoming){s=incoming;incoming=null;msg="Прогресс загружен";tick();dayRoll();close();catchUp();save();hud()}}
   else if(a==="reset"){if(++resetStep>2){resetStep=0;s=clean(null);msg="";dayRoll();save();close()}else showMenu(resetStep===1?"Пропадут все вещи и уровни.":"Последнее предупреждение. Вернуть будет нельзя.")}
-  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=Date.now()+treeMs();save();showTree();hud()}}
+  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=gnow()+treeMs();save();showTree();hud()}}
   else if(a==="water"||a==="water10"){const n=a==="water"?1:10;if(s.water>=n&&s.up){s.water-=n;s.up-=WATER_MS*n;tick();save();showTree();hud()}}
   else{
     const f=curSet(),k=a.slice(1),ki=KEEP.indexOf(f.keep);
@@ -976,8 +1206,8 @@ $("quest").onclick=()=>questTap();
 $("tasks").onclick=()=>afterSwing(()=>showTasks(dayLeft()||!achReady().length?"day":"ach"));
 $("powerBtn").onclick=()=>afterSwing(showStats);
 $("fight").onclick=()=>afterSwing(()=>showEnemy());
-$("side").addEventListener("click",e=>{const b=e.target.closest("[data-w]");if(!b)return;const k=b.dataset.w;if(locked(k))return;afterSwing(()=>{cell=-1;({pets:()=>showPets(),skills:()=>showSkills(),kits:()=>showKits()})[k]()})});
-$("fx").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(!b||!battle)return;const n=+b.dataset.s;if(n){s.spd=n;save();hud()}else skipFight()});
+$("side").addEventListener("click",e=>{const b=e.target.closest("[data-w]");if(!b)return;const k=b.dataset.w;if(locked(k))return;afterSwing(()=>{cell=-1;({pets:()=>showPets(),skills:()=>showSkills(),kits:()=>showKits(),garden:()=>{bedSel=-1;showGarden()},tower:()=>showTower()})[k]()})});
+$("fx").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(!b||!battle)return;if(b.dataset.s==="stop"){climb=!climb;hud();return}const n=+b.dataset.s;if(n){s.spd=n;save();hud()}else skipFight()});
 $("menu").onclick=()=>afterSwing(()=>{resetStep=0;showMenu()});
 $("mul").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b){s.mul=+b.dataset.m;save();hud()}});
 $("chop").onclick=e=>{if(e.detail===0)chop()}; // клавиатура; касание обрабатывает press
@@ -1124,7 +1354,7 @@ function drawPet(id,t,px,py,z){
   x.restore();
 }
 function drawEnemy(t){
-  const e=battle.e,L=battle.lunge[1],k=e.boss?1.4:1.05,dead=battle.hp[1]<=0;
+  const e=battle.e,L=battle.lunge[1],k=e.kind===14?1.65:e.boss?1.4:1.05,dead=battle.hp[1]<=0;
   x.save();x.translate(265-Math.sin(L*Math.PI)*70+(shake>0?Math.sin(t*60)*shake*2:0),250);
   if(dead)x.scale(k,.2);else x.scale(k,k*(1+Math.sin(t*4)*.03));
   const eyes=(y,c="#1a1a1a")=>{ball(-13,y,5,"#fff");ball(7,y,5,"#fff");ball(-15,y,2.6,c);ball(5,y,2.6,c);x.strokeStyle="#1a1a1a";x.lineWidth=3;x.beginPath();x.moveTo(-21,y-9);x.lineTo(-7,y-5);x.moveTo(14,y-9);x.lineTo(1,y-5);x.stroke()};
@@ -1141,6 +1371,9 @@ function drawEnemy(t){
   else if(e.kind===11){poly("#5d4630",-36,0,-26,-78,26,-78,38,0,18,-10,0,0,-18,-10);poly("#5d4630",-26,-56,-56,-78,-50,-62,-26,-40);poly("#5d4630",26,-56,56,-82,52,-64,28,-40);for(const [a,b,r] of [[-24,-88,17],[0,-98,21],[24,-88,17]])ball(a,b,r,"#4f8f4a");ball(0,-96,12,"#6fb562");eyes(-52,"#2f8a3a");box(-16,-32,28,6,"#33241a",3)}
   else if(e.kind===12){oval(6,-30,42,32,"#4f8fae");for(const [a,b] of [[-14,-40],[10,-50],[32,-36],[6,-24]])poly("#bfeefb",a-11,b,a,b-12,a+11,b,a,b+12);oval(-36,-26,17,14,"#8bbf7a");box(-22,-10,14,12,"#79aa69",4);box(22,-10,14,12,"#79aa69",4);x.save();x.translate(-33,2);x.scale(.7,.7);eyes(-42);x.restore()}
   else if(e.kind===13){const a=battle.hp[1]<.5;box(-34,-66,68,66,"#7a5230",24);ball(-22,-78,11,"#7a5230");ball(22,-78,11,"#7a5230");ball(0,-62,29,"#8d6038");oval(-4,-50,15,11,"#d9b48a");ball(-6,-55,4.5,"#2b1b12");box(-44,-46,15,34,"#6a4526",7);box(30,-46,15,34,"#6a4526",7);eyes(-68,a?"#ff2a1a":"#1a1a1a");if(a)for(let i=0;i<3;i++)poly("#ff6a3a",-20+i*18,-92,-14+i*18,-108-Math.sin(t*12+i)*6,-8+i*18,-92)}
+  else if(e.kind===14){box(-26,-22,16,22,"#6a4a34",5);box(12,-22,16,22,"#6a4a34",5);oval(8,-46,42,34,"#7f5a40");oval(12,-66,28,18,"#94694a");ball(-24,-52,24,"#7f5a40");oval(-2,-56,10,15,"#6a4a34",.3);
+    x.strokeStyle="#7f5a40";x.lineWidth=11;x.lineCap="round";x.beginPath();x.moveTo(-42,-46);x.quadraticCurveTo(-54,-24,-46,-6+Math.sin(t*3)*3);x.stroke();x.lineCap="butt";
+    x.strokeStyle="#fff3d6";x.lineWidth=6;x.beginPath();x.moveTo(-32,-36);x.quadraticCurveTo(-44,-18,-60,-30);x.stroke();x.save();x.translate(-24,-12);x.scale(.85,.85);eyes(-48);x.restore()}
   else{box(-34,-70,68,70,"#6d7f73",20);box(-46,-48,16,38,"#5b6b61",8);box(30,-48,16,38,"#5b6b61",8);oval(0,-70,30,9,"#5fae57");eyes(-46);box(-14,-28,26,6,"#2b3530",3)}
   if(e.rule){const y=e.kind===11?-32:e.kind===12?20:-4;poly("#ffd34d",-18,-82+y,-20,-102+y,-8,-92+y,0,-106+y,8,-92+y,20,-102+y,18,-82+y)}
   x.restore();
@@ -1156,7 +1389,7 @@ function frame(now){
   if(battle){
     battle.petHit=Math.max(0,battle.petHit-dt*2.4*s.spd);
     battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4*s.spd));
-    if(battle.end){if((battle.end-=dt)<=0){const b=battle;battle=null;hud();showAfter(b)}}
+    if(battle.end){if((battle.end-=dt)<=0){const b=battle;battle=null;hud();battleOver(b)}}
     else if((battle.wait-=dt*s.spd)<=0){battle.wait=.42;stepBattle()}
   }else if(swing>=1&&!drops.length){
     if(open&&open!=="item"&&(s.queue.length||later)){} // ждём, пока закроют окно
@@ -1167,7 +1400,7 @@ function frame(now){
     else if(auto&&!open&&(autoWait-=dt)<=0){autoWait=.1;chop()}
   }
   const k=Math.min(W/360,H/290),ox=(W-360*k)/2,oy=H-290*k;
-  const bm=battle&&!battle.guard?biomeOf(battle.e.stage):BIOMES[0];
+  const bm=!battle||battle.guard?BIOMES[0]:battle.mode==="tower"?TOW_B:biomeOf(battle.e.stage);
   const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,bm[1]);sky.addColorStop(1,bm[2]);
   x.fillStyle=sky;x.fillRect(0,0,W,H);
   x.save();x.translate(ox,oy);x.scale(k,k);
@@ -1190,7 +1423,10 @@ function frame(now){
   }else drawHero(t);
   if(battle){
     const bar=(a,v,c)=>{box(a,266,130,13,"#17231f",7);if(v>0)box(a+2,268,126*v,9,c,4)};
-    bar(30,battle.hp[0],"#8fd46a");bar(200,battle.hp[1],"#f2545b");
+    bar(30,battle.hp[0],"#8fd46a");
+    if(battle.mode==="beast"){box(200,266,130,13,"#17231f",7);x.font="800 11px system-ui,sans-serif";x.textAlign="center";x.fillStyle="#ffe27a";x.fillText(num(Math.round(battle.dealt||0))+" · раунд "+battle.round+"/"+BEAST.rounds,265,276)}
+    else bar(200,battle.hp[1],"#f2545b");
+    if(battle.mode==="tower"&&!battle.end){x.font="800 15px system-ui,sans-serif";x.textAlign="center";x.lineWidth=4;x.strokeStyle="#17231f";x.strokeText("Этаж "+s.tow.floor,112,24);x.fillStyle="#fff";x.fillText("Этаж "+s.tow.floor,112,24)}
     const energy=(a,v)=>{box(a,281,130,6,"#17231f",3);if(v>0)box(a+1,282,128*v,4,v>=1?"#f3dcff":"#a975ff",2)};
     if(battle.me.sk.some(v=>v))energy(30,battle.en[0]);
     if(battle.e.sk.length)energy(200,battle.en[1]);
@@ -1215,7 +1451,14 @@ function frame(now){
   x.restore();
   requestAnimationFrame(frame);
 }
-setInterval(()=>{const up=s.up;tick();dayRoll();if(open==="tree"){if(up&&!s.up)showTree();else if(s.up&&$("left"))$("left").textContent=clock(s.up-Date.now())}hud()},500);
+let gardenKey="";
+setInterval(()=>{const up=s.up;tick();dayRoll();
+  if(open==="garden"){ // меняем только цифры, а окно перерисовываем, когда что-то созрело или сменилось поле
+    const k=s.gar.t+"|"+s.gar.beds.map(b=>b?b.k+""+b.lv+(bedDone(b)?"d":""):"-").join();
+    if(gardenKey&&gardenKey!==k)showGarden();gardenKey=k;
+    $("card").querySelectorAll("[data-end]").forEach(e=>{e.textContent=left(+e.dataset.end-gnow())});
+  }else gardenKey="";
+  if(open==="tree"){if(up&&!s.up)showTree();else if(s.up&&$("left"))$("left").textContent=clock(s.up-gnow())}hud()},500);
 addEventListener("pagehide",save);
 tick();catchUp();dayRoll();hud();resize();requestAnimationFrame(frame);
 </script>
