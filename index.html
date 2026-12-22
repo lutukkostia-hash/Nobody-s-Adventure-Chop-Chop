@@ -24,25 +24,32 @@ button:focus-visible{outline:3px solid #fff}
   .res{font-size:14px;margin-top:4px}
   #xpbar{height:7px;border-radius:4px;background:var(--cell);margin-top:6px;overflow:hidden}
   #xpfill{height:100%;background:#8fd46a;width:0}
-  #powerBtn{padding:5px 10px}
+  .top div{display:flex;gap:6px}
+  #powerBtn,#menu{padding:0 12px;min-height:44px;min-width:44px}
   #scene{position:relative;flex:1;min-height:170px}
   canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #mul{position:absolute;right:8px;bottom:6px;display:none;gap:4px}
+  #mul button{min-width:44px;min-height:44px;padding:0;background:#17231fcc;border:2px solid transparent}
+  #mul .on{border-color:var(--main)}
   </style>
   <header>
-    <div class="top"><span id="who"></span><button id="powerBtn"></button></div>
+    <div class="top"><span id="who"></span><div><button id="powerBtn"></button><button id="menu" aria-label="Настройки">☰</button></div></div>
     <div id="xpbar"><div id="xpfill"></div></div>
     <div class="top res"><span id="rPeach"></span><span id="rStone"></span><span id="rWater"></span></div>
   </header>
-  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas></div>
+  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="mul"></div></div>
   <style>
   #panel{background:var(--panel);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   #slots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
   .slot{position:relative;padding:5px 0 3px;border:2px solid var(--line);border-radius:10px;font-size:11px;font-weight:600}
   .slot i{display:block;font-style:normal;font-size:23px;line-height:1.2}
+  .slot u{position:absolute;top:1px;left:3px;font-size:12px;text-decoration:none;color:#ffd34d}.slot u+u,.slot u.lk{left:auto;right:2px;font-size:10px}
   .slot.no i{opacity:.3;filter:grayscale(1)}
   #hint{min-height:20px;text-align:center;font-size:13px;color:var(--dim);margin:6px 0}
   #acts{display:grid;grid-template-columns:1fr 1fr 1.5fr;grid-template-rows:auto auto;gap:6px}
-  #chop{grid-column:3;grid-row:1/3;font-size:19px}
+  #acts button{min-height:44px}
+  #chop{grid-column:3;grid-row:1/3;font-size:19px;touch-action:none}
+  #chop:active{transform:scale(.96)}
   </style>
   <div id="panel">
     <div id="slots"></div>
@@ -64,6 +71,13 @@ button:focus-visible{outline:3px solid #fff}
 .it{background:var(--cell);border-radius:12px;padding:8px;border-top:5px solid var(--line);font-size:13px}
 .it b{display:block}.up{color:#8fe07a}.down{color:#ff8f85}
 .at{color:#ffd98a}
+.diff{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:14px;font-weight:700;margin-top:8px}
+.warn{background:#5a3f16;border:2px solid #ffb84d;border-radius:10px;padding:8px;margin-top:10px;font-weight:700;text-align:center;font-size:14px}
+.good{background:#2c4a2a;border-color:#8fe07a}
+.badge{color:#ffd34d;font-weight:800;margin-bottom:6px}
+#card button{min-height:44px}
+textarea{width:100%;height:74px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--text);padding:8px;font:16px/1.3 ui-monospace,monospace;user-select:text;-webkit-user-select:text;resize:none}
+.danger{background:#a3352f}
 .delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
@@ -90,19 +104,70 @@ const PEACH_CAP=100,REGEN=12000,WATER_MS=300000;
 
 /* ===== СОХРАНЕНИЕ ===== */
 const KEY="peach-lumberjack-v3";
-let s={peaches:60,stones:0,water:1,lvl:1,xp:0,rank:0,tree:1,up:0,stage:1,chops:0,gear:{},queue:[],t:Date.now(),f:{q:0,at:[],better:true}};
-try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==="object")s={...s,...d}}catch(e){}
+const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const inum=(v,def,min,max)=>typeof v==="number"&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):def;
+const FAV_MAX=2,XP_STORE=5; // любимых свойств; на сколько уровней копится опыт у предела
+function cleanItem(i,slot){
+  if(!isObj(i)||!SLOTS.some(a=>a[0]===i.slot)||(slot&&i.slot!==slot))return null;
+  const o={slot:i.slot,q:inum(i.q,0,0,RAR.length-1),lv:inum(i.lv,1,1,1e4),at:{}};
+  for(const k of ["atk","hp","def","agl"])o[k]=inum(i[k],0,0,1e12);
+  if(isObj(i.at))for(const k of AK)if(Number.isFinite(i.at[k])&&i.at[k]>0)o.at[k]=Math.min(75,i.at[k]);
+  if(i.lock===true)o.lock=true;
+  if(i.rec===true)o.rec=true;
+  return o;
+}
+// Собирает целое сохранение из чего угодно: всё испорченное заменяется значением по умолчанию
+function clean(d){
+  if(!isObj(d))d={};
+  const now=Date.now(),big=1e15,o={gear:{}};
+  o.peaches=inum(d.peaches,60,0,big);o.stones=inum(d.stones,0,0,big);o.water=inum(d.water,1,0,big);
+  o.lvl=inum(d.lvl,1,1,1e4);o.xp=inum(d.xp,0,0,big);
+  o.rank=Math.max(inum(d.rank,0,0,1e3),o.lvl<=5?0:Math.ceil(o.lvl/10)); // ранг не ниже, чем нужно для уровня
+  o.tree=inum(d.tree,1,1,TREE_MAX);
+  o.up=o.tree<TREE_MAX?inum(d.up,0,0,now+TREE_SEC[o.tree-1]*1000):0;
+  o.stage=inum(d.stage,1,1,1e5);o.chops=inum(d.chops,0,0,big);
+  o.t=inum(d.t,now,0,now);
+  if(isObj(d.gear))for(const [id] of SLOTS){const i=cleanItem(d.gear[id],id);if(i)o.gear[id]=i}
+  o.queue=Array.isArray(d.queue)?d.queue.slice(0,9).map(i=>cleanItem(i)).filter(Boolean):[];
+  const f=isObj(d.f)?d.f:{},keys=v=>Array.isArray(v)?AK.filter(k=>v.includes(k)):[];
+  o.f={q:inum(f.q,0,0,RAR.length-1),at:keys(f.at),better:f.better!==false};
+  o.fav=keys(d.fav).slice(0,FAV_MAX);o.favSeen=d.favSeen===true;
+  o.best=inum(d.best,Math.max(-1,...Object.values(o.gear).map(i=>i.q)),-1,RAR.length-1);
+  o.mul=inum(d.mul,o.rank>=5?3:o.rank>=3?2:1,1,3);
+  return o;
+}
+let s=clean(null);
+try{
+  const raw=localStorage.getItem(KEY);
+  if(raw){
+    let d=null;
+    try{d=JSON.parse(raw)}catch(e){}
+    if(!isObj(d))localStorage.setItem(KEY+"-broken",raw); // нечитаемое не затираем, а откладываем
+    s=clean(d);
+  }
+}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+// Код сохранения: данные и контрольная сумма, чтобы заметить обрезанный код
+const sumOf=t=>{let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return(h>>>0).toString(36)};
+const toCode=()=>{const b=btoa(JSON.stringify(s));return"PL3."+b+"."+sumOf(b)};
+function fromCode(t){
+  const m=/^PL3\.([A-Za-z0-9+/=]+)\.([a-z0-9]+)$/.exec(String(t).replace(/\s+/g,""));
+  if(!m||sumOf(m[1])!==m[2])return null;
+  try{const d=JSON.parse(atob(m[1]));return isObj(d)?clean(d):null}catch(e){return null}
+}
 const $=id=>document.getElementById(id);
 const html=(id,v)=>{const e=$(id);if(e._v!==v){e._v=v;e.innerHTML=v}};
 const rand=(a,b)=>a+Math.random()*(b-a);
+const pct=v=>String(Math.round(v*10)/10).replace(".",",")+"%";
 const num=n=>n<10000?String(n):n<1e6?(n/1000).toFixed(1)+"K":(n/1e6).toFixed(1)+"M";
 
 /* ===== ГЕРОЙ И ВЕЩИ ===== */
 const cap=()=>s.rank===0?5:s.rank*10;
 const maxed=()=>s.lvl>=cap();
-const needXp=()=>Math.round(25+s.lvl*14+s.lvl*s.lvl*.6);
-const multi=()=>s.rank>=5?3:s.rank>=3?2:1;
+const needXp=(l=s.lvl)=>Math.round(25+l*14+l*l*.8);
+const storeXp=()=>{let n=0;for(let i=0;i<XP_STORE;i++)n+=needXp(s.lvl+i);return n};
+const multiMax=()=>s.rank>=5?3:s.rank>=3?2:1;
+const multi=()=>Math.min(s.mul,multiMax());
 const unlockedAuto=()=>s.rank>=1;
 
 function heroStats(gear=s.gear){
@@ -143,9 +208,18 @@ function makeItem(){
 function dismantle(i){
   const m=RAR[i.q][2];
   s.stones+=Math.round((3+i.lv*.25)*m);
-  if(!maxed())s.xp+=Math.round((6+i.lv*.5)*m);
+  s.xp+=Math.round((6+i.lv*.5)*m);
+  levelUp();
+}
+function levelUp(){
   while(!maxed()&&s.xp>=needXp()){s.xp-=needXp();s.lvl++;s.peaches+=3;say(120,95,"Уровень "+s.lvl+"!","#b9ff8a")}
-  if(maxed())s.xp=0;
+  if(maxed())s.xp=Math.min(s.xp,storeXp());
+}
+const favOf=i=>i?s.fav.filter(k=>i.at[k]):[];
+// При удержании кнопки останавливаемся только ради вещи, над которой стоит подумать
+function worthLook(i){
+  const old=s.gear[i.slot],fav=v=>favOf(v).reduce((a,k)=>a+v.at[k],0);
+  return !old||i.rec||gain(i)>0||fav(i)>fav(old);
 }
 function passes(i){
   const f=s.f;
@@ -207,7 +281,11 @@ function* duel(A,B){
   return false;
 }
 function reward(guard){
-  if(guard){s.rank++;s.peaches+=40;s.water+=2;return"Новый ранг! +40🍑 +2💧"}
+  if(guard){
+    const m=multiMax();s.rank++;s.peaches+=40;s.water+=2;levelUp();
+    if(multiMax()>m)msg="Открыта рубка ×"+multiMax()+": выбери справа над кнопкой";
+    return"Новый ранг! +40🍑 +2💧";
+  }
   const n=s.stage++,p=5+Math.min(10,Math.floor(n/8))+(n%10===0?15:0),st=12+n*5,w=n%10===0?2:n%5===0?1:0;
   s.peaches+=p;s.stones+=st;s.water+=w;
   return`+${p}🍑 +${st}💎${w?" +"+w+"💧":""}`;
@@ -219,15 +297,17 @@ const treeReady=()=>!s.up&&s.tree<TREE_MAX&&s.stones>=treeCost();
 function hud(){
   html("who",`${RANKS[Math.min(s.rank,RANKS.length-1)]} · ур. ${s.lvl}`);
   html("powerBtn","⚔️ "+num(power()));
-  $("xpfill").style.width=(maxed()?100:s.xp/needXp()*100)+"%";
+  $("xpfill").style.width=(maxed()?s.xp/storeXp()*100:s.xp/needXp()*100)+"%";
   html("rPeach","🍑 "+num(s.peaches));html("rStone","💎 "+num(s.stones));html("rWater","💧 "+s.water);
-  html("slots",SLOTS.map(([id,ic,nm])=>{const i=s.gear[id];return`<button class="slot ${i?"":"no"}" data-slot="${id}" aria-label="${nm}" ${i?`style="border-color:${RAR[i.q][1]}"`:""}><i>${ic}</i>${i?"ур. "+i.lv:"—"}</button>`}).join(""));
-  html("hint",msg||(maxed()?"Предел уровня! Победи стража, чтобы расти дальше":s.chops<1?"Один удар = один персик = одна вещь":s.peaches<PEACH_CAP?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  html("slots",SLOTS.map(([id,ic,nm])=>{const i=s.gear[id];return`<button class="slot ${i?"":"no"}" data-slot="${id}" aria-label="${nm}" ${i?`style="border-color:${RAR[i.q][1]}"`:""}><i>${ic}</i>${i?"ур. "+i.lv:"—"}${favOf(i).length?"<u>★</u>":""}${i&&i.lock?'<u class="lk">🔒</u>':""}</button>`}).join(""));
+  $("mul").style.display=multiMax()>1&&!battle?"flex":"none";
+  html("mul",[1,2,3].slice(0,multiMax()).map(n=>`<button data-m="${n}" class="${n===multi()?"on":""}" aria-label="Рубить по ${n}">×${n}</button>`).join(""));
+  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<PEACH_CAP?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
   html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
   html("auto",unlockedAuto()?(auto?"⏸ Стоп":"▶ Авто"):"🔒 Авто");
   html("tree",(s.up?"⏳ "+clock(s.up-Date.now()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""));
   html("fight",maxed()?"🔥 Прорыв":"⚔️ Бой "+s.stage);
-  for(const id of ["chop","auto","filter","tree","fight","powerBtn"])$(id).disabled=!!battle;
+  for(const id of ["chop","auto","filter","tree","fight","powerBtn","menu"])$(id).disabled=!!battle;
 }
 function show(name,body){open=name;$("card").innerHTML=body;$("dlg").style.display="flex"}
 function close(){open="";$("dlg").style.display="none";hud()}
@@ -239,18 +319,33 @@ function itemBox(i,title,other){
     if(!i[k]&&!(other&&other[k]))return"";
     return`<div>${n} ${num(i[k])}${other&&d?` <span class="${d>0?"up":"down"}">${d>0?"▲":"▼"}</span>`:""}</div>`;
   }).join("");
-  return`<div class="it" style="border-color:${RAR[i.q][1]}"><p>${title}</p><b style="color:${RAR[i.q][1]}">${RAR[i.q][0]}</b>Уровень ${i.lv}${line}${Object.keys(i.at).map(k=>`<div class="at">${ATTR[k]} +${i.at[k]}%</div>`).join("")}</div>`;
+  return`<div class="it" style="border-color:${RAR[i.q][1]}"><p>${title}</p><b style="color:${RAR[i.q][1]}">${RAR[i.q][0]}</b>Уровень ${i.lv}${line}${Object.keys(i.at).map(k=>`<div class="at">${s.fav.includes(k)?"★ ":""}${ATTR[k]} +${pct(i.at[k])}</div>`).join("")}</div>`;
 }
+function attrDiff(old,i){
+  const v=(o,k)=>o&&o.at[k]||0;
+  return AK.map(k=>[k,Math.round((v(i,k)-v(old,k))*10)/10]).filter(a=>a[1]);
+}
+let openedAt=0,sure=false;
 function showItem(){
   const i=s.queue[0];if(!i)return;
-  const sl=SLOTS.find(a=>a[0]===i.slot),old=s.gear[i.slot],g=gain(i);
-  show("item",`<h2>${sl[1]} ${sl[2]}</h2><div class="two">${itemBox(old,"Сейчас")}${itemBox(i,"Новая вещь",old||{atk:0,hp:0,def:0,agl:0})}</div>
+  const sl=SLOTS.find(a=>a[0]===i.slot),old=s.gear[i.slot],g=gain(i),diff=attrDiff(old,i);
+  const lost=favOf(old).filter(k=>!i.at[k]),got=favOf(i).filter(k=>!(old&&old.at[k]));
+  const names=l=>l.map(k=>ATTR[k]).join(" и ");
+  // подсвечиваем кнопку, только когда выбор очевиден
+  const tip=lost.length&&g>0||got.length&&g<=0?"":g>0?"wear":"junk";
+  sure=false;openedAt=performance.now();
+  show("item",`${i.rec?`<div class="badge">🏆 Рекорд! Такой редкости ещё не было</div>`:""}<h2>${sl[1]} ${sl[2]}${favOf(i).length?' <span class="badge">★</span>':""}</h2>
+  <div class="two">${itemBox(old,old&&old.lock?"Сейчас 🔒":"Сейчас")}${itemBox(i,"Новая вещь",old||{atk:0,hp:0,def:0,agl:0})}</div>
   <div class="delta ${g>=0?"up":"down"}">Мощь ${g>=0?"+":"−"}${num(Math.abs(g))}</div>
-  <div class="row"><button data-a="junk" class="${g>0?"":"main"}">Разобрать</button><button data-a="wear" class="${g>0?"main":""}">Надеть</button></div>
+  ${diff.length?`<div class="diff">${diff.map(([k,d])=>`<span class="${d>0?"up":"down"}">${s.fav.includes(k)?"★ ":""}${ATTR[k]} ${d>0?"+":"−"}${pct(Math.abs(d))}</span>`).join("")}</div>`:""}
+  ${lost.length?`<div class="warn">★ Пропадёт любимое: ${names(lost)}</div>`:got.length?`<div class="warn good">★ Появится любимое: ${names(got)}</div>`:""}
+  <div class="row"><button data-a="junk" class="${tip==="junk"?"main":""}">Разобрать</button><button data-a="wear" id="wear" class="${tip==="wear"?"main":""}">${old&&old.lock?"🔒 ":""}Надеть</button></div>
   ${old?"<p>Если надеть, старая вещь разберётся на опыт и камни.</p>":""}`);
 }
 function resolve(wear){
-  const i=s.queue.shift();if(!i)return;
+  const i=s.queue[0];if(!i||performance.now()-openedAt<200)return; // защита от случайного двойного нажатия
+  if(wear&&!sure&&s.gear[i.slot]&&s.gear[i.slot].lock){sure=true;$("wear").textContent="🔒 Точно заменить?";$("wear").className="danger";return}
+  s.queue.shift();delete i.rec;
   if(wear){const old=s.gear[i.slot];s.gear[i.slot]=i;if(old)dismantle(old)}else dismantle(i);
   save();
   if(s.queue.length)showItem();else close();
@@ -271,9 +366,10 @@ function showFilter(){
 }
 function showStats(){
   const o=heroStats();
-  show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${o.p[k]}%</td></tr>`).join("")}</table>
+  s.favSeen=true;
+  show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><p>★ Любимые свойства, до двух. Вещи с ними отмечены звездой:</p><div class="chips">${AK.map(k=>`<button data-a="fav:${k}" class="${s.fav.includes(k)?"on":""}">${s.fav.includes(k)?"★ ":""}${ATTR[k]}</button>`).join("")}</div><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${pct(o.p[k])}</td></tr>`).join("")}</table>
   <p><b>Серия</b>: ещё удар в тот же ход. <b>Крит</b>: урон ×1,8. <b>Оглушение</b>: враг пропускает ход. <b>Уклонение</b>: удар мимо. <b>Контрудар</b>: ответ на удар. <b>Вампиризм</b>: лечение от урона. Ловкость решает, кто бьёт первым.</p>
-  <p>Лучше собирать одно-два свойства, чем всё понемногу.</p><div class="row"><button data-a="close" class="main">Закрыть</button></div>`);
+  <div class="row"><button data-a="close" class="main">Закрыть</button></div>`);
 }
 function showEnemy(){
   const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard),a=AK.find(k=>e.p[k]),r=AK.find(k=>e.r[k]),pw=powerOf(e),me=power();
@@ -282,6 +378,36 @@ function showEnemy(){
   <p>Приём врага: <b class="at">${ATTR[a]} ${e.p[a]}%</b></p><p>Стойкость врага: <b class="at">${ATTR[r]} −${e.r[r]}%</b> от твоего шанса</p>
   ${guard?`<p>Победа поднимет предел уровня до ${(s.rank+1)*10}${s.rank===0?" и откроет авторубку":s.rank===2?" и двойную рубку":s.rank===4?" и тройную рубку":""}.</p>`:""}
   <div class="row"><button data-a="close">Назад</button><button data-a="go" class="main">В бой</button></div>`);
+}
+let shownSlot="";
+function showSlot(id){
+  shownSlot=id;
+  const sl=SLOTS.find(a=>a[0]===id),i=s.gear[id];
+  show("slot",`<h2>${sl[1]} ${sl[2]}</h2>${itemBox(i,"Надето")}${i?`<p>${i.lock?"На замке: замена попросит второе нажатие.":"Замок защитит от случайной замены."}</p>`:""}<div class="row">${i?`<button data-a="lock">${i.lock?"🔓 Открыть":"🔒 На замок"}</button>`:""}<button data-a="close" class="main">Закрыть</button></div>`);
+}
+let resetStep=0,incoming=null;
+function showMenu(note="",code=""){
+  show("menu",`<h2>Настройки</h2><p>Ударов: ${num(s.chops)}${s.best>=0?` · Рекорд: <b style="color:${RAR[s.best][1]}">${RAR[s.best][0]}</b>`:""}</p>
+  <p>Код переносит прогресс на другой телефон: скопируй его здесь и вставь там.</p>
+  <textarea id="code" aria-label="Код сохранения" placeholder="Сюда вставь код" autocomplete="off" autocapitalize="off" spellcheck="false">${code}</textarea>
+  <p id="note" role="status">${note}</p>
+  <div class="row"><button data-a="copy">Скопировать код</button><button data-a="paste">Вставить код</button></div>
+  <div class="row"><button data-a="reset" class="${resetStep?"danger":""}">${["Сбросить игру","Точно сбросить?","Да, удалить всё навсегда"][resetStep]}</button><button data-a="close" class="main">Закрыть</button></div>`);
+}
+const note=t=>{$("note").textContent=t};
+async function copyCode(){
+  const c=toCode(),e=$("code");e.value=c;
+  try{await navigator.clipboard.writeText(c);note("Код скопирован. Вставь его в игре на другом телефоне.")}
+  catch(err){e.focus();e.select();let ok=false;try{ok=document.execCommand("copy")}catch(x){}note(ok?"Код скопирован. Вставь его в игре на другом телефоне.":"Код в поле выше: зажми его и выбери «Копировать».")}
+}
+async function pasteCode(){
+  let t=$("code").value.trim();
+  if(!t){try{t=(await navigator.clipboard.readText()).trim()}catch(e){}if(open!=="menu")return}
+  if(!t){$("code").focus();note("Зажми поле, выбери «Вставить» и нажми кнопку ещё раз.");return}
+  incoming=fromCode(t);
+  if(!incoming){note("Код не подошёл: возможно, он скопирован не полностью.");return}
+  const mine=s;s=incoming;const pw=power();s=mine;
+  show("import",`<h2>Загрузить этот прогресс?</h2><table><tr><th></th><th>Сейчас</th><th>Из кода</th></tr><tr><td>Уровень</td><td>${s.lvl}</td><td>${incoming.lvl}</td></tr><tr><td>Мощь</td><td>${num(power())}</td><td>${num(pw)}</td></tr><tr><td>Дерево</td><td>${s.tree}</td><td>${incoming.tree}</td></tr><tr><td>Бой</td><td>${s.stage}</td><td>${incoming.stage}</td></tr></table><p>Текущий прогресс на этом телефоне заменится.</p><div class="row"><button data-a="menu">Отмена</button><button data-a="load" class="main">Загрузить</button></div>`);
 }
 const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
 function startFight(){
@@ -309,6 +435,13 @@ $("card").addEventListener("click",e=>{
   if(a==="junk"||a==="wear")resolve(a==="wear");
   else if(a==="close")close();
   else if(a==="go")startFight();
+  else if(a==="lock"){const i=s.gear[shownSlot];if(i){if(i.lock)delete i.lock;else i.lock=true;save();showSlot(shownSlot);hud()}}
+  else if(a.startsWith("fav:")){const k=a.slice(4);s.fav=s.fav.includes(k)?s.fav.filter(v=>v!==k):[...s.fav,k].slice(-FAV_MAX);save();showStats();hud()}
+  else if(a==="copy")copyCode();
+  else if(a==="paste")pasteCode();
+  else if(a==="menu"){resetStep=0;incoming=null;showMenu()}
+  else if(a==="load"){if(incoming){s=incoming;incoming=null;msg="Прогресс загружен";tick();save();close()}}
+  else if(a==="reset"){if(++resetStep>2){resetStep=0;s=clean(null);msg="";save();close()}else showMenu(resetStep===1?"Пропадут все вещи и уровни.":"Последнее предупреждение. Вернуть будет нельзя.")}
   else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=Date.now()+TREE_SEC[s.tree-1]*1000;save();showTree();hud()}}
   else if(a==="water"){if(s.water>0&&s.up){s.water--;s.up-=WATER_MS;tick();save();showTree();hud()}}
   else{
@@ -321,8 +454,7 @@ $("card").addEventListener("click",e=>{
 $("dlg").addEventListener("click",e=>{if(e.target===$("dlg")&&open!=="item")close()});
 $("slots").addEventListener("click",e=>{
   const b=e.target.closest("[data-slot]");if(!b||battle||s.queue.length)return;
-  const sl=SLOTS.find(a=>a[0]===b.dataset.slot),i=s.gear[sl[0]];
-  afterSwing(()=>show("slot",`<h2>${sl[1]} ${sl[2]}</h2>${itemBox(i,"Надето")}<div class="row"><button data-a="close" class="main">Закрыть</button></div>`));
+  const id=b.dataset.slot;afterSwing(()=>showSlot(id));
 });
 // окна и бои ждут конца замаха, чтобы вещь не выпала посреди них
 function afterSwing(f){if(battle||s.queue.length)return;auto=false;msg="";later=f;hud()}
@@ -330,31 +462,40 @@ $("tree").onclick=()=>afterSwing(showTree);
 $("filter").onclick=()=>afterSwing(showFilter);
 $("powerBtn").onclick=()=>afterSwing(showStats);
 $("fight").onclick=()=>afterSwing(showEnemy);
-$("chop").onclick=()=>chop();
+$("menu").onclick=()=>afterSwing(()=>{resetStep=0;showMenu()});
+$("mul").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b){s.mul=+b.dataset.m;save();hud()}});
+$("chop").onclick=e=>{if(e.detail===0)chop()}; // клавиатура; касание обрабатывает press
 $("auto").onclick=()=>{
   if(!unlockedAuto()){msg="Авторубка откроется после прорыва на 5 уровне";hud();return}
   auto=!auto;msg="";hud();
 };
 
 /* ===== РУБКА ===== */
-let swing=1,speed=1,hit=true,autoWait=0,shake=0,drops=[],bits=[],texts=[];
+let holdAt=0; // когда нажали кнопку; 0 — не держат
+const holding=()=>holdAt>0&&performance.now()-holdAt>220;
+let swing=1,speed=1,stop=0,hit=true,autoWait=0,shake=0,drops=[],bits=[],texts=[];
 function chop(){
   if(battle||open||later||s.queue.length)return;
   if(swing<1){speed=2.4;return} // второе нажатие ускоряет удар
   tick();
-  if(s.peaches<1){auto=false;msg="Персики кончились: подожди или победи в бою";hud();return}
-  msg="";swing=0;hit=false;speed=auto?1.5:1;
+  if(s.peaches<1){auto=false;holdAt=0;msg="Персики кончились: подожди или победи в бою";hud();return}
+  msg="";swing=0;hit=false;speed=auto||holding()?1.5:1;
 }
 function impact(){
-  const n=Math.min(multi(),s.peaches);
-  s.peaches-=n;s.chops+=n;shake=1;
-  for(let k=0;k<10;k++)bits.push({x:226,y:205,vx:rand(-150,-20),vy:rand(-170,-40),life:.8,c:k%2?"#e3b27a":"#b27a48"});
-  for(let k=0;k<4;k++)bits.push({x:rand(200,320),y:rand(60,120),vx:rand(-20,20),vy:10,life:1.2,c:"#7fbf5c"});
+  const n=Math.min(multi(),s.peaches),held=holding(),st=s.stones;
+  s.peaches-=n;s.chops+=n;shake=1;stop=.05;
+  for(let k=0;k<12;k++)bits.push({x:226,y:205,vx:rand(-170,-20),vy:rand(-190,-40),life:.8,c:k%2?"#e3b27a":"#b27a48"});
+  for(let k=0;k<5;k++)bits.push({x:rand(200,320),y:rand(60,120),vx:rand(-20,20),vy:10,life:1.2,c:"#7fbf5c"});
   for(let k=0;k<n;k++){
-    const i=makeItem(),keep=!auto||passes(i);
-    drops.push({x:rand(225,285),y:90,vy:0,life:.6,i});
-    if(keep)s.queue.push(i);else dismantle(i);
+    const i=makeItem(),rare=i.q>=4;
+    if(i.q>s.best){if(s.best>=0)i.rec=true;s.best=i.q}
+    const keep=auto?passes(i):!held||worthLook(i);
+    // свет есть у каждой редкой вещи, пауза — только если её покажут игроку
+    drops.push({x:rand(225,285),y:90,vy:0,life:(auto||held?.4:.6)+(rare&&keep?.6:0),i,rare});
+    if(i.rec)say(240,55,"Рекорд: "+RAR[i.q][0]+"!",RAR[i.q][1]);
+    if(keep){s.queue.push(i);if(held)holdAt=0}else{delete i.rec;dismantle(i)}
   }
+  if(s.stones>st)say(262,205,"+"+num(s.stones-st)+"💎","#bfe9ff");
   save();hud();
 }
 
@@ -363,7 +504,13 @@ const cv=$("c"),x=cv.getContext("2d");
 let W=0,H=0,last=0;
 function resize(){const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
 new ResizeObserver(resize).observe(cv);
-cv.addEventListener("pointerdown",e=>{e.preventDefault();chop()});
+// Касание рубит сразу, удержание рубит подряд
+for(const el of [cv,$("chop")]){
+  el.addEventListener("pointerdown",e=>{if(e.button)return;if(el===cv)e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(x){}holdAt=performance.now();chop()});
+  for(const t of ["pointerup","pointercancel","lostpointercapture"])el.addEventListener(t,()=>{holdAt=0});
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+}
+addEventListener("blur",()=>{holdAt=0});
 addEventListener("keydown",e=>{
   if(e.code==="Space"&&!open&&e.target===document.body){e.preventDefault();if(!e.repeat)chop()}
   if(e.key==="Escape"&&open&&open!=="item")close();
@@ -438,7 +585,8 @@ function drawEnemy(t){
 }
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000||0),t=now/1000;last=now;
-  if(swing<1){
+  if(stop>0)stop-=dt; // короткая задержка в момент удара
+  else if(swing<1){
     swing=Math.min(1,swing+dt/.42*speed);
     if(!hit&&swing>=.56){hit=true;impact()}
   }
@@ -450,6 +598,7 @@ function frame(now){
   }else if(swing>=1&&!drops.length){
     if(s.queue.length){if(!open)showItem()}
     else if(later){const f=later;later=null;f()}
+    else if(holding()&&!open&&!auto)chop();
     else if(auto&&!open&&(autoWait-=dt)<=0){autoWait=.1;chop()}
   }
   const k=Math.min(W/360,H/290),ox=(W-360*k)/2,oy=H-290*k;
@@ -473,6 +622,11 @@ function frame(now){
   drops=drops.filter(d=>(d.life-=dt)>0);
   for(const d of drops){
     d.vy+=700*dt;d.y+=d.vy*dt;if(d.y>228){d.y=228;d.vy*=-.4}
+    if(d.rare){
+      const c=RAR[d.i.q][1],g=x.createLinearGradient(0,-60,0,d.y+16);g.addColorStop(0,c+"00");g.addColorStop(1,c+"bb");
+      x.fillStyle=g;x.fillRect(d.x-17,-60,34,d.y+76);
+      for(let i=0;i<8;i++){x.save();x.translate(d.x,d.y);x.rotate(t*1.4+i*Math.PI/4);poly(c+"99",-3,-20,0,-40-Math.sin(t*9+i)*5,3,-20);x.restore()}
+    }
     x.globalAlpha=.55;ball(d.x,d.y,19,RAR[d.i.q][1]);x.globalAlpha=1;
     x.font="24px system-ui,sans-serif";x.fillStyle="#fff";x.fillText(SLOTS.find(a=>a[0]===d.i.slot)[1],d.x,d.y+8);
   }
