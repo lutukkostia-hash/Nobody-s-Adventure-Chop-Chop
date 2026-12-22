@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Персиковый лесоруб</title>
-<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 9 редкостей, улучшение дерева, авторубка с фильтром, прорывы и бои.">
+<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 10 редкостей, улучшение дерева до 20 уровня, авторубка с наборами фильтров, прорывы и бои.">
 <style>
 :root{--bg:#17231f;--panel:#22332c;--cell:#2e4239;--line:#4a6156;--text:#fdf6e3;--dim:#b5c7bb;--main:#ff9a62;--ink:#33160a}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -28,16 +28,17 @@ button:focus-visible{outline:3px solid #fff}
   #powerBtn,#menu{padding:0 12px;min-height:44px;min-width:44px}
   #scene{position:relative;flex:1;min-height:170px}
   canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-  #mul{position:absolute;right:8px;bottom:6px;display:none;gap:4px}
-  #mul button{min-width:44px;min-height:44px;padding:0;background:#17231fcc;border:2px solid transparent}
-  #mul .on{border-color:var(--main)}
+  #mul,#sets{position:absolute;bottom:6px;display:none;gap:4px}
+  #mul{right:8px}#sets{left:8px}
+  #mul button,#sets button{min-width:44px;min-height:44px;padding:0;background:#17231fcc;border:2px solid transparent}
+  #mul .on,#sets .on{border-color:var(--main)}
   </style>
   <header>
     <div class="top"><span id="who"></span><div><button id="powerBtn"></button><button id="menu" aria-label="Настройки">☰</button></div></div>
     <div id="xpbar"><div id="xpfill"></div></div>
     <div class="top res"><span id="rPeach"></span><span id="rStone"></span><span id="rWater"></span></div>
   </header>
-  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="mul"></div></div>
+  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="sets"></div><div id="mul"></div></div>
   <style>
   #panel{background:var(--panel);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   #slots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
@@ -77,6 +78,8 @@ button:focus-visible{outline:3px solid #fff}
 .badge{color:#ffd34d;font-weight:800;margin-bottom:6px}
 #card button{min-height:44px}
 textarea{width:100%;height:74px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--text);padding:8px;font:16px/1.3 ui-monospace,monospace;user-select:text;-webkit-user-select:text;resize:none}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.tabs button{font-size:12px;padding:6px 4px;border:2px solid transparent}.tabs .on{border-color:var(--main);background:#54402f}
+.step{display:flex;align-items:center;gap:8px;margin:4px 0 8px}.step b{flex:1;text-align:center;font-size:15px}.step button{width:52px;font-size:20px;padding:0}
 .danger{background:#a3352f}
 .delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
@@ -94,24 +97,37 @@ const SLOTS=[
  ["shield","🛡️","Щит",0,1,2.5,0],["scarf","🧣","Шарф",.5,1,.5,1.5],["pack","🎒","Рюкзак",.5,1.8,.8,0],
  ["ring","💍","Кольцо",1.8,.5,.3,.5],["charm","📿","Амулет",1.2,1,.3,.7],["lamp","🏮","Фонарь",1.2,.7,.5,1]];
 // редкость: [название, цвет, множитель]
-const RAR=[["Простой","#aeb6b1",1],["Крепкий","#74c95f",1.25],["Хороший","#55a5f5",1.55],["Отличный","#b579f0",1.95],["Редкий","#f79a3e",2.5],["Эпический","#f2545b",3.2],["Уникальный","#f5d143",4.1],["Превосходный","#48dcd8",5.3],["Идеальный","#ff8fd0",7]];
+const RAR=[["Простой","#aeb6b1",1],["Крепкий","#74c95f",1.25],["Хороший","#55a5f5",1.55],["Отличный","#b579f0",1.95],["Редкий","#f79a3e",2.5],["Эпический","#f2545b",3.2],["Уникальный","#f5d143",4.1],["Превосходный","#48dcd8",5.3],["Идеальный","#ff8fd0",7],["Древний","#c8ff45",8.5]];
+const ANCIENT=9,STAR_ADD=.5,STAR_CH=[.5,.25,.14,.08,.03]; // звёзды «Древнего»: прибавка силы и шансы 1–5
 const ATTR={combo:"Серия",crit:"Крит",stun:"Оглушение",dodge:"Уклонение",counter:"Контрудар",vamp:"Вампиризм"};
 const AK=Object.keys(ATTR);
 const RANKS=["Новичок","Подмастерье","Лесоруб","Мастер","Знаток рощи","Страж леса","Хозяин чащи","Друг древа","Легенда"];
-const TREE_MAX=14;
-const TREE_SEC=[10,30,60,180,300,600,900,1800,3600,5400,7200,10800,14400];
-const PEACH_CAP=100,REGEN=12000,WATER_MS=300000;
+const TREE_MAX=20;
+const HR=3600;
+// рост дерева: [камни, секунды] для перехода 1→2, 2→3 … 19→20
+const TREE_UP=[[45,10],[90,30],[170,60],[335,180],[650,300],[1270,600],[2475,900],[4825,1800],[9400,1.5*HR],[18000,3*HR],[30000,5*HR],[45000,7*HR],[70000,9*HR],[110000,12*HR],[160000,15*HR],[230000,18*HR],[330000,20*HR],[460000,22*HR],[640000,24*HR]];
+const TREE_LOOK=[5,10,15,20]; // уровни, на которых меняется облик
+const FSETS=[["📈","Рост мощи"],["★","Моя сборка"],["💠","Только редкое"]];
+const FDEF=[{q:0,at:[],fav:false,better:true,keep:0},{q:3,at:[],fav:true,better:true,keep:0},{q:5,at:[],fav:false,better:true,keep:0}];
+const KEEP=[0,10,25,50,100,200,300,500];
+const CAP_BASE=100,CAP_RANK=50,CAP_MAX=600,REGEN=12000,WATER_MS=300000;
 
 /* ===== СОХРАНЕНИЕ ===== */
 const KEY="peach-lumberjack-v3";
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const inum=(v,def,min,max)=>typeof v==="number"&&Number.isFinite(v)?Math.min(max,Math.max(min,Math.floor(v))):def;
+// место вещи по редкости: у «Древнего» каждая звезда — новая ступень
+const rankOf=i=>i.q+(i.st?i.st-1:0);
+const rankName=n=>n<ANCIENT?RAR[n][0]:RAR[ANCIENT][0]+" "+"✦".repeat(n-ANCIENT+1);
+const rankCol=n=>RAR[Math.min(n,ANCIENT)][1];
+const mulOf=i=>RAR[i.q][2]+(i.st?(i.st-1)*STAR_ADD:0);
 const FAV_MAX=2,XP_STORE=5; // любимых свойств; на сколько уровней копится опыт у предела
 function cleanItem(i,slot){
   if(!isObj(i)||!SLOTS.some(a=>a[0]===i.slot)||(slot&&i.slot!==slot))return null;
   const o={slot:i.slot,q:inum(i.q,0,0,RAR.length-1),lv:inum(i.lv,1,1,1e4),at:{}};
   for(const k of ["atk","hp","def","agl"])o[k]=inum(i[k],0,0,1e12);
   if(isObj(i.at))for(const k of AK)if(Number.isFinite(i.at[k])&&i.at[k]>0)o.at[k]=Math.min(75,i.at[k]);
+  if(o.q===ANCIENT)o.st=inum(i.st,1,1,5);
   if(i.lock===true)o.lock=true;
   if(i.rec===true)o.rec=true;
   return o;
@@ -124,15 +140,17 @@ function clean(d){
   o.lvl=inum(d.lvl,1,1,1e4);o.xp=inum(d.xp,0,0,big);
   o.rank=Math.max(inum(d.rank,0,0,1e3),o.lvl<=5?0:Math.ceil(o.lvl/10)); // ранг не ниже, чем нужно для уровня
   o.tree=inum(d.tree,1,1,TREE_MAX);
-  o.up=o.tree<TREE_MAX?inum(d.up,0,0,now+TREE_SEC[o.tree-1]*1000):0;
+  o.up=o.tree<TREE_MAX?inum(d.up,0,0,now+TREE_UP[o.tree-1][1]*1000):0;
   o.stage=inum(d.stage,1,1,1e5);o.chops=inum(d.chops,0,0,big);
   o.t=inum(d.t,now,0,now);
   if(isObj(d.gear))for(const [id] of SLOTS){const i=cleanItem(d.gear[id],id);if(i)o.gear[id]=i}
   o.queue=Array.isArray(d.queue)?d.queue.slice(0,9).map(i=>cleanItem(i)).filter(Boolean):[];
-  const f=isObj(d.f)?d.f:{},keys=v=>Array.isArray(v)?AK.filter(k=>v.includes(k)):[];
-  o.f={q:inum(f.q,0,0,RAR.length-1),at:keys(f.at),better:f.better!==false};
+  const keys=v=>Array.isArray(v)?AK.filter(k=>v.includes(k)):[];
+  const old=Array.isArray(d.sets)?d.sets:[d.f]; // единственный фильтр прошлой версии становится первым набором
+  o.sets=FDEF.map((z,n)=>{const f=isObj(old[n])?old[n]:z,y=(v,def)=>typeof v==="boolean"?v:def;return{q:inum(f.q,z.q,0,RAR.length-1),at:keys(f.at),fav:y(f.fav,z.fav),better:y(f.better,z.better),keep:KEEP.includes(f.keep)?f.keep:0}});
+  o.fi=inum(d.fi,0,0,FSETS.length-1);
   o.fav=keys(d.fav).slice(0,FAV_MAX);o.favSeen=d.favSeen===true;
-  o.best=inum(d.best,Math.max(-1,...Object.values(o.gear).map(i=>i.q)),-1,RAR.length-1);
+  o.best=inum(d.best,Math.max(-1,...Object.values(o.gear).map(rankOf)),-1,RAR.length+3);
   o.mul=inum(d.mul,o.rank>=5?3:o.rank>=3?2:1,1,3);
   return o;
 }
@@ -189,26 +207,29 @@ const gain=i=>powerOf(heroStats({...s.gear,[i.slot]:i}))-power();
 
 // Шансы редкостей: чем выше дерево, тем дальше сдвиг; редкости выше потолка не падают совсем
 function chances(t){
-  const c=(t-1)*.42,top=Math.min(8,2+Math.floor((t-1)/2));
+  const c=t<=14?(t-1)*.42:5.46+(t-14)*.25,top=t>=15?ANCIENT:Math.min(8,2+Math.floor((t-1)/2));
   const w=RAR.map((_,q)=>q>top?0:Math.exp(-((q-c)**2)/1.8)).map(v=>v<.0005?0:v),sum=w.reduce((a,b)=>a+b);
   return w.map(v=>v/sum);
 }
+function rollStars(){let r=Math.random(),n=0;while(n<4&&r>=STAR_CH[n])r-=STAR_CH[n++];return n+1}
 function makeItem(){
   let r=Math.random(),q=0;const w=chances(s.tree);
-  while(q<8&&r>=w[q]){r-=w[q];q++}
+  while(q<ANCIENT&&r>=w[q]){r-=w[q];q++}
   while(!w[q])q--;
   const sl=SLOTS[Math.floor(Math.random()*SLOTS.length)];
-  const lv=Math.max(1,s.lvl-Math.floor(Math.random()*4)),m=RAR[q][2];
+  const st=q===ANCIENT?rollStars():0;
+  const lv=Math.max(1,s.lvl-Math.floor(Math.random()*4)),m=mulOf({q,st});
   const v=(w,b)=>w?Math.max(1,Math.round(w*b*m*rand(.85,1.15))):0;
   const it={slot:sl[0],q,lv,atk:v(sl[3],1.5+lv*.7),hp:v(sl[4],10+lv*4.5),def:v(sl[5],1+lv*.35),agl:v(sl[6],1+lv*.45),at:{}};
+  if(st)it.st=st;
   const n=q>=5?2:q>=3?1:0;
   while(Object.keys(it.at).length<n)it.at[AK[Math.floor(Math.random()*6)]]=Math.round((1.5+q*.55+lv*.025)*rand(.8,1.2)*10)/10;
   return it;
 }
 function dismantle(i){
-  const m=RAR[i.q][2];
-  s.stones+=Math.round((3+i.lv*.25)*m);
-  s.xp+=Math.round((6+i.lv*.5)*m);
+  const m=mulOf(i),st=Math.round((3+i.lv*.25)*m),xp=Math.round((6+i.lv*.5)*m);
+  s.stones+=st;s.xp+=xp;
+  if(run){run.stones+=st;run.xp+=xp}
   levelUp();
 }
 function levelUp(){
@@ -221,22 +242,25 @@ function worthLook(i){
   const old=s.gear[i.slot],fav=v=>favOf(v).reduce((a,k)=>a+v.at[k],0);
   return !old||i.rec||gain(i)>0||fav(i)>fav(old);
 }
-function passes(i){
-  const f=s.f;
+const curSet=()=>s.sets[s.fi];
+const needAt=f=>f.fav?s.fav:f.at;
+function passes(i,f=curSet()){
   if(!s.gear[i.slot])return true;
   if(i.q<f.q)return false;
-  if(f.at.length&&!f.at.some(k=>i.at[k]))return false;
+  const at=needAt(f);
+  if(at.length&&!at.some(k=>i.at[k]))return false;
   return !f.better||gain(i)>0;
 }
 
 /* ===== ДЕРЕВО И ВРЕМЯ ===== */
-const treeCost=()=>Math.round(45*Math.pow(1.95,s.tree-1)/5)*5;
+const treeCost=()=>TREE_UP[s.tree-1][0],treeMs=()=>TREE_UP[s.tree-1][1]*1000;
+const peachCap=()=>Math.min(CAP_MAX,CAP_BASE+CAP_RANK*s.rank);
 function tick(){
   const now=Date.now();
   if(now<s.t)s.t=now;
   const n=Math.floor((now-s.t)/REGEN);
-  if(n>0){if(s.peaches<PEACH_CAP)s.peaches=Math.min(PEACH_CAP,s.peaches+n);s.t+=n*REGEN}
-  if(s.up&&now>=s.up){s.up=0;s.tree=Math.min(TREE_MAX,s.tree+1);say(250,60,"Дерево "+s.tree+" ур.!","#ffe27a");save()}
+  if(n>0){if(s.peaches<peachCap())s.peaches=Math.min(peachCap(),s.peaches+n);s.t+=n*REGEN}
+  if(s.up&&now>=s.up){s.up=0;s.tree=Math.min(TREE_MAX,s.tree+1);say(250,60,"Дерево "+s.tree+" ур.!","#ffe27a");if(TREE_LOOK.includes(s.tree)){say(200,35,"Новый облик!","#fff");glow=1.6}save()}
 }
 const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,c=t%60;return h?h+"ч "+m+"м":m?m+"м "+c+"с":c+"с"};
 
@@ -298,11 +322,13 @@ function hud(){
   html("who",`${RANKS[Math.min(s.rank,RANKS.length-1)]} · ур. ${s.lvl}`);
   html("powerBtn","⚔️ "+num(power()));
   $("xpfill").style.width=(maxed()?s.xp/storeXp()*100:s.xp/needXp()*100)+"%";
-  html("rPeach","🍑 "+num(s.peaches));html("rStone","💎 "+num(s.stones));html("rWater","💧 "+s.water);
+  html("rPeach","🍑 "+num(s.peaches)+" <small>/ "+peachCap()+"</small>");html("rStone","💎 "+num(s.stones));html("rWater","💧 "+s.water);
   html("slots",SLOTS.map(([id,ic,nm])=>{const i=s.gear[id];return`<button class="slot ${i?"":"no"}" data-slot="${id}" aria-label="${nm}" ${i?`style="border-color:${RAR[i.q][1]}"`:""}><i>${ic}</i>${i?"ур. "+i.lv:"—"}${favOf(i).length?"<u>★</u>":""}${i&&i.lock?'<u class="lk">🔒</u>':""}</button>`}).join(""));
+  $("sets").style.display=unlockedAuto()&&!battle?"flex":"none";
+  html("sets",FSETS.map(([ic,nm],n)=>`<button data-f="${n}" class="${n===s.fi?"on":""}" aria-label="Фильтр: ${nm}">${ic}</button>`).join(""));
   $("mul").style.display=multiMax()>1&&!battle?"flex":"none";
   html("mul",[1,2,3].slice(0,multiMax()).map(n=>`<button data-m="${n}" class="${n===multi()?"on":""}" aria-label="Рубить по ${n}">×${n}</button>`).join(""));
-  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<PEACH_CAP?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
   html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
   html("auto",unlockedAuto()?(auto?"⏸ Стоп":"▶ Авто"):"🔒 Авто");
   html("tree",(s.up?"⏳ "+clock(s.up-Date.now()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""));
@@ -319,7 +345,7 @@ function itemBox(i,title,other){
     if(!i[k]&&!(other&&other[k]))return"";
     return`<div>${n} ${num(i[k])}${other&&d?` <span class="${d>0?"up":"down"}">${d>0?"▲":"▼"}</span>`:""}</div>`;
   }).join("");
-  return`<div class="it" style="border-color:${RAR[i.q][1]}"><p>${title}</p><b style="color:${RAR[i.q][1]}">${RAR[i.q][0]}</b>Уровень ${i.lv}${line}${Object.keys(i.at).map(k=>`<div class="at">${s.fav.includes(k)?"★ ":""}${ATTR[k]} +${pct(i.at[k])}</div>`).join("")}</div>`;
+  return`<div class="it" style="border-color:${RAR[i.q][1]}"><p>${title}</p><b style="color:${RAR[i.q][1]}">${rankName(rankOf(i))}</b>Уровень ${i.lv}${line}${Object.keys(i.at).map(k=>`<div class="at">${s.fav.includes(k)?"★ ":""}${ATTR[k]} +${pct(i.at[k])}</div>`).join("")}</div>`;
 }
 function attrDiff(old,i){
   const v=(o,k)=>o&&o.at[k]||0;
@@ -346,6 +372,7 @@ function resolve(wear){
   const i=s.queue[0];if(!i||performance.now()-openedAt<200)return; // защита от случайного двойного нажатия
   if(wear&&!sure&&s.gear[i.slot]&&s.gear[i.slot].lock){sure=true;$("wear").textContent="🔒 Точно заменить?";$("wear").className="danger";return}
   s.queue.shift();delete i.rec;
+  if(run&&wear){run.worn++;if(run.best===i)run.bestWorn=true}
   if(wear){const old=s.gear[i.slot];s.gear[i.slot]=i;if(old)dismantle(old)}else dismantle(i);
   save();
   if(s.queue.length)showItem();else close();
@@ -354,15 +381,31 @@ function showTree(){
   const a=chances(s.tree),b=s.tree<TREE_MAX?chances(s.tree+1):null,pc=v=>v?(v*100<1?(v*100).toFixed(2):(v*100).toFixed(1))+"%":"—";
   show("tree",`<h2>🌳 Дерево, уровень ${s.tree}</h2><p>Чем выше уровень, тем более редкие вещи падают.</p>
   <table><tr><th>Редкость</th><th>Сейчас</th><th>${b?"Уровень "+(s.tree+1):""}</th></tr>${RAR.map((r,q)=>`<tr><td style="color:${r[1]}">${r[0]}</td><td>${pc(a[q])}</td><td>${b?pc(b[q]):""}</td></tr>`).join("")}</table>
-  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-Date.now())+"</b>":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(TREE_SEC[s.tree-1]*1000):"Максимальный уровень!"}</p>
-  <div class="row"><button data-a="close">Закрыть</button>${s.up?`<button data-a="water" class="main" ${s.water?"":"disabled"}>💧 Полить (−5 мин)</button>`:b?`<button data-a="grow" class="main" ${treeReady()?"":"disabled"}>Улучшить</button>`:""}</div>`);
+  ${s.tree>=14?`<p>«Древний» падает со звёздами, каждая добавляет силы: ${STAR_CH.map((c,n)=>(n+1)+"✦ "+Math.round(c*100)+"%").join(", ")}.</p>`:""}
+  <p>${s.up?"Растёт, осталось <b id='left'>"+clock(s.up-Date.now())+"</b>. Растёт и при закрытой игре.":b?"Цена "+num(treeCost())+" 💎, время роста "+clock(treeMs())+".":"Максимальный уровень!"}${b&&TREE_LOOK.some(l=>l>s.tree)?" Новый облик на "+TREE_LOOK.find(l=>l>s.tree)+" уровне.":""}</p>
+  ${s.up?`<div class="row"><button data-a="water" class="main" ${s.water?"":"disabled"}>💧 −5 мин</button><button data-a="water10" ${s.water>=10?"":"disabled"}>💧×10 −50 мин</button></div>`:""}
+  <div class="row"><button data-a="close">Закрыть</button>${b&&!s.up?`<button data-a="grow" class="main" ${treeReady()?"":"disabled"}>Улучшить</button>`:""}</div>`);
 }
 function showFilter(){
-  const f=s.f,chip=(a,on,t,c)=>`<button data-a="${a}" class="${on?"on":""}" ${c?`style="color:${c}"`:""}>${t}</button>`;
-  show("filter",`<h2>⚙️ Авторубка</h2>${unlockedAuto()?"":"<p>Откроется после первого прорыва, на 5 уровне.</p>"}<p>Останавливаться, если редкость не ниже:</p><div class="chips">${RAR.map((r,q)=>chip("q"+q,f.q===q,r[0],r[1])).join("")}</div>
-  <p>И есть хотя бы одно свойство (не выбрано — любое):</p><div class="chips">${AK.map(k=>chip("t"+k,f.at.includes(k),ATTR[k])).join("")}</div>
+  const f=curSet(),share=chances(s.tree).slice(f.q).reduce((a,v)=>a+v,0),chip=(a,on,t)=>`<button data-a="${a}" class="${on?"on":""}">${t}</button>`;
+  show("filter",`<h2>⚙️ Авторубка</h2>${unlockedAuto()?"":"<p>Откроется после первого прорыва, на 5 уровне.</p>"}<div class="tabs">${FSETS.map(([ic,nm],n)=>chip("set"+n,n===s.fi,ic+"<br>"+nm)).join("")}</div>
+  <p>Редкость не ниже ${share?"(сейчас это "+pct(share*100)+" вещей)":"— <b class='down'>с такого дерева ещё не падает</b>"}:</p><div class="step"><button data-a="q-" aria-label="Ниже" ${f.q?"":"disabled"}>−</button><b style="color:${RAR[f.q][1]}">${RAR[f.q][0]}</b><button data-a="q+" aria-label="Выше" ${f.q<RAR.length-1?"":"disabled"}>+</button></div>
+  <p>Нужно хотя бы одно свойство${needAt(f).length?"":" (не выбрано — подходит любая вещь)"}:</p><div class="chips">${chip("fav",f.fav,"★ Мои любимые"+(s.fav.length?": "+s.fav.map(k=>ATTR[k]).join(", "):" (выбери в ⚔️)"))}${f.fav?"":AK.map(k=>chip("t"+k,f.at.includes(k),ATTR[k])).join("")}</div>
   <div class="chips">${chip("better",f.better,(f.better?"✔ ":"")+"Только если мощь растёт")}</div>
-  <p>Остальное разбирается само. Для пустого слота авторубка остановится всегда.</p><div class="row"><button data-a="close" class="main">Готово</button></div>`);
+  <p>Не тратить персиков:</p><div class="step"><button data-a="k-" aria-label="Меньше" ${f.keep?"":"disabled"}>−</button><b>${f.keep||"тратить все"}</b><button data-a="k+" aria-label="Больше" ${f.keep<KEEP[KEEP.length-1]?"":"disabled"}>+</button></div>
+  <p>Для пустого слота авторубка остановится всегда. Остальное разберётся само.</p><div class="row"><button data-a="close" class="main">Готово</button></div>`);
+}
+// Отчёт об авторубке
+let run=null,reportDue="";
+function startAuto(){auto=true;msg="";reportDue="";run=run||{chops:0,xp:0,stones:0,lvl:s.lvl,worn:0,best:null,bestWorn:false};hud()}
+function stopAuto(why){if(auto){auto=false;reportDue=why}hud()}
+const runShort=()=>run&&run.chops?`Авторубка: ${num(run.chops)} уд., +${num(run.stones)}💎, +${num(run.xp)} опыта`:"";
+function showReport(){
+  const v=run,b=v.best,why=reportDue;run=null;reportDue="";
+  if(!v.chops){msg=why;hud();return}
+  const sl=b&&SLOTS.find(a=>a[0]===b.slot);
+  show("report",`<h2>🪓 Отчёт авторубки</h2><p>${why}</p><table><tr><td>Ударов</td><td>${num(v.chops)}</td></tr><tr><td>Камни</td><td>+${num(v.stones)} 💎</td></tr><tr><td>Опыт</td><td>+${num(v.xp)}</td></tr><tr><td>Уровни</td><td>${s.lvl>v.lvl?v.lvl+" → "+s.lvl:"без изменений"}</td></tr><tr><td>Надето вещей</td><td>${v.worn}</td></tr></table>
+  ${b?itemBox(b,"Лучшая находка: "+sl[1]+" "+sl[2]+(v.bestWorn?", надета":", разобрана")):""}<div class="row"><button data-a="close" class="main">Хорошо</button></div>`);
 }
 function showStats(){
   const o=heroStats();
@@ -387,7 +430,7 @@ function showSlot(id){
 }
 let resetStep=0,incoming=null;
 function showMenu(note="",code=""){
-  show("menu",`<h2>Настройки</h2><p>Ударов: ${num(s.chops)}${s.best>=0?` · Рекорд: <b style="color:${RAR[s.best][1]}">${RAR[s.best][0]}</b>`:""}</p>
+  show("menu",`<h2>Настройки</h2><p>Ударов: ${num(s.chops)}${s.best>=0?` · Рекорд: <b style="color:${rankCol(s.best)}">${rankName(s.best)}</b>`:""}</p>
   <p>Код переносит прогресс на другой телефон: скопируй его здесь и вставь там.</p>
   <textarea id="code" aria-label="Код сохранения" placeholder="Сюда вставь код" autocomplete="off" autocapitalize="off" spellcheck="false">${code}</textarea>
   <p id="note" role="status">${note}</p>
@@ -412,7 +455,7 @@ async function pasteCode(){
 const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
 function startFight(){
   const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard);
-  close();msg="";
+  close();msg="";run=null;
   battle={g:duel(heroStats(),e),e,guard,hp:[1,1],wait:.6,end:0,lunge:[0,0]};hud();
 }
 function stepBattle(){
@@ -442,13 +485,17 @@ $("card").addEventListener("click",e=>{
   else if(a==="menu"){resetStep=0;incoming=null;showMenu()}
   else if(a==="load"){if(incoming){s=incoming;incoming=null;msg="Прогресс загружен";tick();save();close()}}
   else if(a==="reset"){if(++resetStep>2){resetStep=0;s=clean(null);msg="";save();close()}else showMenu(resetStep===1?"Пропадут все вещи и уровни.":"Последнее предупреждение. Вернуть будет нельзя.")}
-  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=Date.now()+TREE_SEC[s.tree-1]*1000;save();showTree();hud()}}
-  else if(a==="water"){if(s.water>0&&s.up){s.water--;s.up-=WATER_MS;tick();save();showTree();hud()}}
+  else if(a==="grow"){if(treeReady()){s.stones-=treeCost();s.up=Date.now()+treeMs();save();showTree();hud()}}
+  else if(a==="water"||a==="water10"){const n=a==="water"?1:10;if(s.water>=n&&s.up){s.water-=n;s.up-=WATER_MS*n;tick();save();showTree();hud()}}
   else{
-    if(a==="better")s.f.better=!s.f.better;
-    else if(a[0]==="q")s.f.q=+a.slice(1);
-    else{const k=a.slice(1);s.f.at=s.f.at.includes(k)?s.f.at.filter(v=>v!==k):[...s.f.at,k]}
-    save();showFilter();
+    const f=curSet(),k=a.slice(1),ki=KEEP.indexOf(f.keep);
+    if(a.startsWith("set"))s.fi=+a.slice(3);
+    else if(a==="fav")f.fav=!f.fav;
+    else if(a==="better")f.better=!f.better;
+    else if(a==="q-"||a==="q+")f.q=Math.min(RAR.length-1,Math.max(0,f.q+(a==="q+"?1:-1)));
+    else if(a==="k-"||a==="k+")f.keep=KEEP[Math.min(KEEP.length-1,Math.max(0,ki+(a==="k+"?1:-1)))];
+    else if(ATTR[k])f.at=f.at.includes(k)?f.at.filter(v=>v!==k):[...f.at,k];
+    save();showFilter();hud();
   }
 });
 $("dlg").addEventListener("click",e=>{if(e.target===$("dlg")&&open!=="item")close()});
@@ -457,7 +504,7 @@ $("slots").addEventListener("click",e=>{
   const id=b.dataset.slot;afterSwing(()=>showSlot(id));
 });
 // окна и бои ждут конца замаха, чтобы вещь не выпала посреди них
-function afterSwing(f){if(battle||s.queue.length)return;auto=false;msg="";later=f;hud()}
+function afterSwing(f){if(battle||s.queue.length)return;auto=false;msg=runShort();run=null;reportDue="";later=f;hud()}
 $("tree").onclick=()=>afterSwing(showTree);
 $("filter").onclick=()=>afterSwing(showFilter);
 $("powerBtn").onclick=()=>afterSwing(showStats);
@@ -467,32 +514,37 @@ $("mul").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b)
 $("chop").onclick=e=>{if(e.detail===0)chop()}; // клавиатура; касание обрабатывает press
 $("auto").onclick=()=>{
   if(!unlockedAuto()){msg="Авторубка откроется после прорыва на 5 уровне";hud();return}
-  auto=!auto;msg="";hud();
+  if(auto)stopAuto("Остановлено тобой.");else startAuto();
 };
+$("sets").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(b){s.fi=+b.dataset.f;const m=msg="Фильтр: "+FSETS[s.fi][1];setTimeout(()=>{if(msg===m){msg="";hud()}},1800);save();hud()}});
 
 /* ===== РУБКА ===== */
 let holdAt=0; // когда нажали кнопку; 0 — не держат
 const holding=()=>holdAt>0&&performance.now()-holdAt>220;
+let swingAuto=false,swingKeep=0,glow=0; // правила удара запоминаются в момент замаха
 let swing=1,speed=1,stop=0,hit=true,autoWait=0,shake=0,drops=[],bits=[],texts=[];
 function chop(){
   if(battle||open||later||s.queue.length)return;
   if(swing<1){speed=2.4;return} // второе нажатие ускоряет удар
   tick();
-  if(s.peaches<1){auto=false;holdAt=0;msg="Персики кончились: подожди или победи в бою";hud();return}
-  msg="";swing=0;hit=false;speed=auto||holding()?1.5:1;
+  const keep=auto?curSet().keep:0;
+  if(s.peaches<1){holdAt=0;if(auto)stopAuto("Персики кончились.");msg="Персики кончились: подожди или победи в бою";hud();return}
+  if(s.peaches<=keep){stopAuto("Осталось персиков: "+s.peaches+". Столько фильтр велит не тратить.");return}
+  swingAuto=auto;swingKeep=keep;msg=auto?msg:"";swing=0;hit=false;speed=auto||holding()?1.5:1;
 }
 function impact(){
-  const n=Math.min(multi(),s.peaches),held=holding(),st=s.stones;
-  s.peaches-=n;s.chops+=n;shake=1;stop=.05;
+  const n=Math.max(1,Math.min(multi(),s.peaches-swingKeep)),auto=swingAuto,held=holding(),st=s.stones;
+  s.peaches-=n;s.chops+=n;if(run&&auto)run.chops+=n;shake=1;stop=.05;
   for(let k=0;k<12;k++)bits.push({x:226,y:205,vx:rand(-170,-20),vy:rand(-190,-40),life:.8,c:k%2?"#e3b27a":"#b27a48"});
   for(let k=0;k<5;k++)bits.push({x:rand(200,320),y:rand(60,120),vx:rand(-20,20),vy:10,life:1.2,c:"#7fbf5c"});
   for(let k=0;k<n;k++){
     const i=makeItem(),rare=i.q>=4;
-    if(i.q>s.best){if(s.best>=0)i.rec=true;s.best=i.q}
+    if(rankOf(i)>s.best){if(s.best>=0)i.rec=true;s.best=rankOf(i)}
+    if(run&&auto&&(!run.best||rankOf(i)>rankOf(run.best)||rankOf(i)===rankOf(run.best)&&gain(i)>gain(run.best))){run.best=i;run.bestWorn=false}
     const keep=auto?passes(i):!held||worthLook(i);
     // свет есть у каждой редкой вещи, пауза — только если её покажут игроку
     drops.push({x:rand(225,285),y:90,vy:0,life:(auto||held?.4:.6)+(rare&&keep?.6:0),i,rare});
-    if(i.rec)say(240,55,"Рекорд: "+RAR[i.q][0]+"!",RAR[i.q][1]);
+    if(i.rec)say(240,55,"Рекорд: "+rankName(rankOf(i))+"!",RAR[i.q][1]);
     if(keep){s.queue.push(i);if(held)holdAt=0}else{delete i.rec;dismantle(i)}
   }
   if(s.stones>st)say(262,205,"+"+num(s.stones-st)+"💎","#bfe9ff");
@@ -522,17 +574,32 @@ function box(a,b,w,h,c,r=4){x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x
 function poly(c,...p){x.fillStyle=c;x.beginPath();for(let i=0;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.closePath();x.fill()}
 const col=(id,d)=>s.gear[id]?RAR[s.gear[id].q][1]:d;
 function peach(a,b,r){ball(a,b,r,"#ffb07a");ball(a+r*.25,b+r*.1,r*.7,"#ff8468");oval(a+r*.4,b-r,r*.6,r*.28,"#4f9446",-.5)}
+// облики: [тёмная листва, светлая, ствол, блик ствола]
+const LOOKS=[["#2f6b45","#48905a","#6f4630","#8b5b3d"],["#2f7a4a","#5cad63","#6f4630","#93613f"],["#8a5a1e","#d59a35","#5f3d2c","#87583b"],["#3d3f86","#6d78cf","#4a4152","#6f6480"],["#c98f2b","#ffe08a","#8a7350","#cbb27c"]];
+const lookOf=l=>TREE_LOOK.filter(v=>l>=v).length;
 function drawTree(t){
-  x.save();x.translate(262,250);x.rotate(Math.sin(t*50)*shake*.03);
-  const g=1+Math.min(13,s.tree-1)*.012;x.scale(g,g);
-  poly("#6f4630",-44,4,-24,-22,-22,-120,24,-120,26,-22,48,4);
-  poly("#8b5b3d",-24,2,-12,-24,-10,-120,4,-120,2,-24,-4,2);
+  const k=lookOf(s.tree),[dk,lt,tr,tl]=LOOKS[k];
+  x.save();x.translate(262,250);
+  if(k===4){x.save();x.translate(0,-140);for(let i=0;i<12;i++){x.rotate(Math.PI/6);poly("#fff3b52e",-9,-60,0,-190-Math.sin(t*2+i)*10,9,-60)}x.restore()}
+  if(glow>0){x.globalAlpha=Math.min(1,glow);ball(0,-140,130,"#fff6c4");x.globalAlpha=1}
+  x.rotate(Math.sin(t*50)*shake*.03);
+  const g=1+Math.min(12,s.tree-1)*.008;x.scale(g,g);
+  if(k>=2){poly(tr,-62,5,-26,-14,-10,4);poly(tr,64,5,28,-14,8,4)}
+  poly(tr,-44,4,-24,-22,-22,-120,24,-120,26,-22,48,4);
+  poly(tl,-24,2,-12,-24,-10,-120,4,-120,2,-24,-4,2);
   poly("#edc48d",-25,-52,-8,-44,-25,-36);
-  for(const [a,b,r] of [[-52,-132,36],[52,-132,36],[-26,-168,42],[30,-170,40],[0,-136,48]])ball(a,b,r,"#2f6b45");
-  for(const [a,b,r] of [[-50,-142,25],[48,-144,24],[-22,-180,28],[30,-184,25],[2,-150,30]])ball(a,b,r,"#48905a");
-  const n=Math.min(9,3+Math.floor(s.tree/2)),P=[[-54,-126],[6,-140],[50,-130],[-24,-172],[32,-172],[-26,-128],[26,-116],[4,-194],[-72,-136]];
+  if(k>=3){x.globalAlpha=.6+Math.sin(t*2.5)*.35;const c=k===4?"#fff7cf":"#7ff0e0";for(const y of [-96,-74,-18])poly(c,12,y-7,17,y,12,y+7,7,y);x.globalAlpha=1}
+  const dark=[[-52,-132,36],[52,-132,36],[-26,-168,42],[30,-170,40],[0,-136,48]],light=[[-50,-142,25],[48,-144,24],[-22,-180,28],[30,-184,25],[2,-150,30]];
+  if(k>=1){dark.push([-74,-116,26],[74,-116,26]);light.push([-74,-124,16],[72,-124,16])}
+  if(k>=3){dark.push([-62,-166,24],[62,-168,24]);light.push([-62,-172,15],[62,-174,15])}
+  for(const [a,b,r] of dark)ball(a,b,r,dk);
+  for(const [a,b,r] of light)ball(a,b,r,lt);
+  if(k===1||k===2)for(const [a,b] of [[-70,-108],[-40,-190],[14,-120],[66,-138],[46,-198],[-8,-160],[-52,-152]]){const c=k===1?"#ffd0e0":"#fff0b8";for(let i=0;i<5;i++)ball(a+Math.cos(i*1.257)*4,b+Math.sin(i*1.257)*4,3,c);ball(a,b,2.4,"#ffb347")}
+  if(k>=2)for(const [a,b,l] of [[-68,-96,30],[-40,-96,20],[44,-96,24],[72,-94,34]]){box(a-1,b,2,l,dk,1);ball(a,b+l+3,4,k===2?"#ffcf5a":k===3?"#7ff0e0":"#fff7cf")}
+  const n=Math.min(9,3+Math.floor(s.tree/2)),P=[[-54,-126],[6,-140],[50,-130],[-24,-172],[32,-172],[-26,-128],[26,-116],[4,-194],[-72,-122]];
   for(let i=0;i<n;i++)peach(P[i][0],P[i][1],8+(i%2));
-  x.restore();
+  if(k>=3)for(let i=0;i<9;i++){const u=(t*.16+i/9)%1;x.globalAlpha=Math.sin(u*Math.PI);ball(Math.sin(i*2.4+t*.5)*88,-30-u*170,2.2,k===3?"#9ff7ea":"#fff7cf")}
+  x.globalAlpha=1;x.restore();
 }
 // енот-лесоруб; цвет вещей на нём равен редкости
 function drawHero(t){
@@ -590,13 +657,14 @@ function frame(now){
     swing=Math.min(1,swing+dt/.42*speed);
     if(!hit&&swing>=.56){hit=true;impact()}
   }
-  shake=Math.max(0,shake-dt*4);
+  shake=Math.max(0,shake-dt*4);glow=Math.max(0,glow-dt);
   if(battle){
     battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4));
     if(battle.end){if((battle.end-=dt)<=0){battle=null;hud()}}
     else if((battle.wait-=dt)<=0){battle.wait=.42;stepBattle()}
   }else if(swing>=1&&!drops.length){
     if(s.queue.length){if(!open)showItem()}
+    else if(reportDue&&!auto){if(!open)showReport()}
     else if(later){const f=later;later=null;f()}
     else if(holding()&&!open&&!auto)chop();
     else if(auto&&!open&&(autoWait-=dt)<=0){autoWait=.1;chop()}
