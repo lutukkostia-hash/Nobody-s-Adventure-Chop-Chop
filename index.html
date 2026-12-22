@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Персиковый лесоруб</title>
-<meta name="claude:search" content="Мобильная игра про лесоруба: нажимай, чтобы рубить персиковое дерево, собирай персики и покупай топоры, перчатки и шляпы. Простой кликер с мультяшной графикой.">
+<meta name="claude:search" content="Мобильная игра про лесоруба: трать персики, чтобы рубить дерево и получать экипировку разной редкости, улучшай дерево и ходи в походы. Простая idle-RPG с мультяшной графикой.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{height:100%;overflow:hidden;background:#1d2b22;color:#fff6e6;font-family:system-ui,sans-serif}
@@ -12,63 +12,104 @@ html,body{height:100%;overflow:hidden;background:#1d2b22;color:#fff6e6;font-fami
 header{display:flex;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;font-weight:700}
 #scene{position:relative;flex:1;min-height:200px}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#shop{background:#2b2119;border-top:4px solid #6b4a2f;padding:8px 10px calc(8px + env(safe-area-inset-bottom));max-height:44%;overflow-y:auto}
+#shop{background:#2b2119;border-top:4px solid #6b4a2f;padding:8px 10px calc(8px + env(safe-area-inset-bottom));max-height:48%;overflow-y:auto}
 .item{display:flex;align-items:center;gap:10px;background:#3b2d21;border-radius:12px;padding:8px 10px;margin-bottom:6px}
 .icon{font-size:26px}
 .info{flex:1;min-width:0}
 .info b{display:block;font-size:15px}
 .info small{color:#d8c3a5;font-size:12px}
+#bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px}
+#slots{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.slot{background:#3b2d21;border:2px solid #5a4a3c;border-radius:10px;padding:6px;text-align:center;font-size:12px}
+.slot b{display:block;font-size:22px}
+#meta{font-size:12px;color:#d8c3a5;text-align:center;margin-bottom:6px}
+#drop{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:16px;z-index:2}
+#card{background:#2b2119;border-radius:16px;padding:14px;width:100%;max-width:340px;font-size:14px}
+.cmp{background:#3b2d21;border-radius:10px;padding:8px;margin:8px 0;border-left:6px solid}
+.row{display:flex;gap:8px}.row button{flex:1}
 button{font:700 14px system-ui,sans-serif;border:0;border-radius:10px;padding:10px 12px;min-width:86px;background:#f28c5b;color:#2b1508}
 button:disabled{background:#5a4a3c;color:#a8957f}
 </style>
 </head>
 <body>
 <div id="app">
-  <header><span>🍑 <span id="peaches">0</span></span><span>⚔️ Урон <span id="dmg">1</span></span><span>🌳 <span id="felled">0</span></span></header>
+  <header><span>🍑 <span id="peaches">0</span></span><span>⚔️ Мощь <span id="power">0</span></span><span>💎 <span id="stones">0</span></span></header>
   <div id="scene"><canvas id="c" aria-label="Нажимай, чтобы рубить дерево"></canvas></div>
-  <div id="shop"></div>
+  <div id="shop">
+    <div id="meta"></div>
+    <div id="bar"><button id="auto">Авторубка</button><button id="tree">Дерево</button><button id="fight">Поход</button></div>
+    <div id="slots"></div>
+  </div>
 </div>
+<div id="drop"><div id="card"></div></div>
 <script>
 "use strict";
-const GEAR=[
- {id:"axe",icon:"🪓",names:["Ржавый топор","Железный топор","Стальной топор","Золотой топор","Кристальный топор"],desc:"+2 к урону",base:10},
- {id:"gloves",icon:"🧤",names:["Голые руки","Тряпичные перчатки","Кожаные перчатки","Крепкие рукавицы","Перчатки мастера"],desc:"+10% шанс двойного удара",base:25},
- {id:"hat",icon:"👒",names:["Без шапки","Соломенная шляпа","Кепка","Каска","Корона лесоруба"],desc:"+1 персик с каждой добычи",base:40}
-];
-const KEY="peach-lumberjack-v1";
-let s={peaches:0,felled:0,axe:0,gloves:0,hat:0};
-try{
-  const d=JSON.parse(localStorage.getItem(KEY)||"{}");
-  for(const k in s) if(Number.isFinite(d[k])&&d[k]>=0) s[k]=Math.floor(d[k]);
-  for(const g of GEAR) s[g.id]=Math.min(s[g.id],g.names.length-1);
-}catch(e){}
+const SLOTS=[["axe","🪓","Топор"],["hat","👒","Шляпа"],["coat","🧥","Куртка"],["gloves","🧤","Перчатки"],["boots","🥾","Сапоги"],["charm","📿","Амулет"]];
+const RAR=[["Обычный","#c9c9c9",1],["Необычный","#6fcf5f",1.6],["Редкий","#4aa8ff",2.5],["Эпический","#b56cff",4],["Легендарный","#ffb32e",6.5],["Мифический","#ff4f5e",10]];
+const PERKS={crit:"Крит",combo:"Двойной удар",vamp:"Вампиризм"};
+const KEY="peach-lumberjack-v2",REGEN=10000,CAP=50;
+let s={peaches:30,stones:0,lvl:1,xp:0,tree:1,stage:1,chops:0,gear:{},pending:null,t:Date.now()};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==="object")s=Object.assign(s,d)}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
-const damage=()=>1+s.axe*2;
-const maxHp=()=>10+s.felled*4;
-const cost=g=>Math.round(g.base*Math.pow(2.6,s[g.id]));
 const $=id=>document.getElementById(id);
+const rnd=n=>Math.floor(Math.random()*n);
+const sum=k=>Object.values(s.gear).reduce((a,i)=>a+(i[k]||0),0);
+const stats=()=>({atk:5+s.lvl+sum("atk"),hp:50+s.lvl*8+sum("hp"),crit:Math.min(60,sum("crit")),combo:Math.min(60,sum("combo")),vamp:Math.min(50,sum("vamp"))});
+const power=()=>{const q=stats();return Math.round((q.atk*4+q.hp/2)*(1+(q.crit+q.combo+q.vamp)/200))};
+const needXp=()=>20+s.lvl*15;
+const treeCost=()=>Math.round(30*Math.pow(2,s.tree-1));
+// веса редкости: чем выше уровень дерева, тем чаще редкое
+function weights(){const t=s.tree-1;return[Math.max(10,70-t*8),25+t*2,Math.min(30,4+t*3),t>0?t*1.6:.5,t>1?(t-1)*.8:.05,t>3?(t-3)*.4:0]}
+function makeItem(){
+  const w=weights();let r=Math.random()*w.reduce((a,b)=>a+b),q=0;
+  while(r>=w[q]){r-=w[q];q++}
+  const slot=SLOTS[rnd(SLOTS.length)][0],lvl=Math.max(1,s.lvl-1+rnd(3)),m=RAR[q][2]*(0.85+Math.random()*.3);
+  const it={slot,q,lvl};
+  if(["axe","gloves","charm"].includes(slot))it.atk=Math.round((3+lvl)*m);
+  else it.hp=Math.round((18+lvl*6)*m);
+  if(q>=2)it[Object.keys(PERKS)[rnd(3)]]=q*2+rnd(4);
+  return it;
+}
+function regen(){
+  const n=Math.floor((Date.now()-s.t)/REGEN);
+  if(n>0){if(s.peaches<CAP)s.peaches=Math.min(CAP,s.peaches+n);s.t+=n*REGEN}
+}
 
+const desc=i=>[i.atk&&"Атака +"+i.atk,i.hp&&"Здоровье +"+i.hp,...Object.keys(PERKS).map(k=>i[k]&&PERKS[k]+" "+i[k]+"%")].filter(Boolean).join(" · ");
+const card=(title,i)=>i?`<div class="cmp" style="border-color:${RAR[i.q][1]}">${title}<br><b style="color:${RAR[i.q][1]}">${RAR[i.q][0]} · ур. ${i.lvl}</b><br>${desc(i)}</div>`:`<div class="cmp" style="border-color:#555">${title}<br>пусто</div>`;
+let auto=false,battle=null,msg="";
 function hud(){
-  $("peaches").textContent=s.peaches;$("dmg").textContent=damage();$("felled").textContent=s.felled;
-  for(const g of GEAR){
-    const b=$("buy-"+g.id);if(!b)continue;
-    b.disabled=s[g.id]>=g.names.length-1||s.peaches<cost(g);
-  }
+  regen();
+  $("peaches").textContent=s.peaches;$("power").textContent=power();$("stones").textContent=s.stones;
+  $("meta").textContent=msg||`Уровень ${s.lvl} (${s.xp}/${needXp()} опыта) · персик каждые 10 с`;
+  $("auto").textContent=s.chops<15?`Авто 🔒 ${s.chops}/15`:auto?"⏸ Стоп":"▶ Авторубка";
+  $("auto").disabled=s.chops<15||!!battle;
+  $("tree").textContent=`🌳 ${s.tree} → 💎${treeCost()}`;
+  $("tree").disabled=s.stones<treeCost()||s.tree>=8;
+  if(s.tree>=8)$("tree").textContent="🌳 Макс.";
+  $("fight").textContent=battle?"Бой идёт…":"⚔️ Поход "+s.stage;
+  $("fight").disabled=!!battle||!!s.pending;
+  $("slots").innerHTML=SLOTS.map(([id,icon,name])=>{const i=s.gear[id];return`<div class="slot" style="border-color:${i?RAR[i.q][1]:"#5a4a3c"}"><b>${icon}</b>${i?"ур. "+i.lvl:name}</div>`}).join("");
 }
-function shop(){
-  $("shop").innerHTML=GEAR.map(g=>{
-    const lv=s[g.id],max=lv>=g.names.length-1;
-    return `<div class="item"><span class="icon">${g.icon}</span><div class="info"><b>${g.names[lv]}</b><small>${max?"Максимум":"Дальше: "+g.names[lv+1]+" · "+g.desc}</small></div><button id="buy-${g.id}">${max?"✔":"🍑 "+cost(g)}</button></div>`;
-  }).join("");
-  for(const g of GEAR) $("buy-"+g.id).onclick=()=>{
-    if(s[g.id]>=g.names.length-1||s.peaches<cost(g))return;
-    s.peaches-=cost(g);s[g.id]++;save();shop();
-  };
-  hud();
+function showDrop(){
+  const i=s.pending;if(!i)return;
+  const [,icon,name]=SLOTS.find(a=>a[0]===i.slot),old=s.gear[i.slot];
+  $("card").innerHTML=`<b>${icon} ${name}</b>${card("Новый",i)}${card("Надет",old)}<div class="row"><button id="sell">Разобрать</button><button id="wear">Надеть</button></div>`;
+  $("drop").style.display="flex";
+  $("sell").onclick=()=>finish(i);
+  $("wear").onclick=()=>{s.gear[i.slot]=i;finish(old)};
 }
+// разбирает лишний предмет (если он есть) в опыт и камни
+function finish(junk){
+  if(junk){s.stones+=Math.round(3*RAR[junk.q][2]);s.xp+=Math.round(6*RAR[junk.q][2])}
+  while(s.xp>=needXp()){s.xp-=needXp();s.lvl++;s.peaches+=5}
+  s.pending=null;$("drop").style.display="none";save();hud();
+}
+$("auto").onclick=()=>{auto=!auto;msg="";hud()};
+$("tree").onclick=()=>{if(s.stones>=treeCost()&&s.tree<8){s.stones-=treeCost();s.tree++;save();hud()}};
 
 const cv=$("c"),x=cv.getContext("2d");
-let W=0,H=0,hp=maxHp(),swing=1,shake=0,fall=0,grow=1,last=0,queued=false,hit=true;
+let W=0,H=0,swing=1,shake=0,last=0,hit=true,autoWait=0;
 let bits=[],texts=[];
 function resize(){
   const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;
@@ -80,30 +121,55 @@ new ResizeObserver(resize).observe(cv);
 const view=()=>{const k=Math.min(W/360,H/360);return{k,ox:(W-360*k)/2,oy:H-360*k}};
 
 function chop(){
-  if(fall>0||grow<1)return;
-  if(swing<1){queued=true;return}
-  swing=0;hit=false;
+  if(battle||s.pending||swing<1)return;
+  regen();
+  if(s.peaches<1){auto=false;msg="Нет персиков. Сходи в поход или подожди";hud();return}
+  msg="";s.peaches--;swing=0;hit=false;
 }
 cv.addEventListener("pointerdown",e=>{e.preventDefault();chop()});
 addEventListener("keydown",e=>{if(e.code==="Space"&&!e.repeat){e.preventDefault();chop()}});
 
+function say(px,py,t,c){texts.push({x:px,y:py,t,life:.9,c})}
 function impact(){
-  const crit=Math.random()<s.gloves*0.1;
-  const dealt=Math.min(hp,damage()*(crit?2:1));
-  hp-=dealt;shake=1;
+  shake=1;s.chops++;
   for(let i=0;i<8;i++)bits.push({x:218,y:262,vx:-30-Math.random()*110,vy:-40-Math.random()*130,life:.7,c:i%2?"#d9a066":"#a86f3e"});
-  texts.push({x:190,y:230,t:(crit?"x2! ":"")+"-"+dealt,life:.8,c:crit?"#ffe066":"#fff"});
-  // каждый третий удар в среднем стряхивает персик
-  if(Math.random()<0.35) drop(1+s.hat);
-  if(hp<=0){fall=0.001;queued=false;drop(3+Math.floor(s.felled/2)+s.hat);s.felled++}
-  save();hud();
-}
-function drop(n){
-  s.peaches+=n;
-  for(let i=0;i<Math.min(n,8);i++)bits.push({x:220+Math.random()*80,y:90+Math.random()*60,vx:-40+Math.random()*80,vy:-60,life:1.1,peach:true});
-  texts.push({x:255,y:110,t:"+"+n+" 🍑",life:1,c:"#ffc7a0"});
+  const i=makeItem(),old=s.gear[i.slot];
+  s.pending=i;
+  say(250,110,RAR[i.q][0]+"!",RAR[i.q][1]);
+  // авторубка сама разбирает всё, что не лучше надетого
+  const score=a=>a?(a.atk||0)*4+(a.hp||0)/2+((a.crit||0)+(a.combo||0)+(a.vamp||0))*3:0;
+  if(auto&&score(i)<=score(old))finish(i);
+  else{save();setTimeout(showDrop,250)}
+  hud();
 }
 
+$("fight").onclick=()=>{
+  if(battle||s.pending)return;
+  auto=false;msg="";
+  const k=Math.pow(1.17,s.stage-1),boss=s.stage%5===0?1.7:1,me=stats();
+  battle={me,hp:me.hp,foe:{hp:Math.round(45*k*boss),max:Math.round(45*k*boss),atk:Math.round(5*k*boss),boss:boss>1},wait:.4,turn:0,rounds:0,end:0};
+  hud();
+};
+function strike(){
+  const b=battle,f=b.foe;
+  if(b.turn===0){
+    b.rounds++;swing=0;
+    const times=Math.random()*100<b.me.combo?2:1;
+    for(let n=0;n<times;n++){
+      const crit=Math.random()*100<b.me.crit,d=Math.round(b.me.atk*(crit?2:1));
+      f.hp=Math.max(0,f.hp-d);say(255,190-n*26,(crit?"Крит! ":"")+"-"+d,crit?"#ffe066":"#fff");
+      b.hp=Math.min(b.me.hp,b.hp+d*b.me.vamp/100);
+    }
+    shake=1;
+  }else{
+    b.hp=Math.max(0,b.hp-f.atk);say(150,150,"-"+f.atk,"#ff8a80");
+  }
+  b.turn^=1;
+  if(f.hp<=0){
+    const p=8+Math.floor(s.stage/2)+(f.boss?15:0),st=5+s.stage*2;
+    s.peaches+=p;s.stones+=st;b.end=1.3;say(180,90,`Победа! +${p}🍑 +${st}💎`,"#b6ff8a");s.stage++;save();
+  }else if(b.hp<=0||b.rounds>=20){b.end=1.3;say(180,90,"Не хватило силы","#ff8a80")}
+}
 function ball(cx,cy,r,c){x.fillStyle=c;x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fill()}
 function box(a,b,w,h,c,r=4){x.fillStyle=c;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
 function peach(px,py,r){
@@ -112,28 +178,34 @@ function peach(px,py,r){
 }
 function tree(t){
   x.save();x.translate(255,300);
-  if(fall>0)x.rotate(fall*fall*1.45);
-  else x.rotate(Math.sin(t*45)*shake*.035);
-  x.scale(grow,grow);
+  x.rotate(Math.sin(t*45)*shake*.035);
   box(-22,-135,44,137,"#8a5a34",8);box(-10,-125,7,110,"#a06d41");
   for(const [a,b,r] of [[-45,-150,45],[45,-150,45],[0,-190,58],[0,-140,46]])ball(a,b,r,"#3f7d3a");
   for(const [a,b,r] of [[-38,-166,28],[14,-205,32],[38,-160,24]])ball(a,b,r,"#56984a");
   for(const [a,b] of [[-48,-140],[-12,-185],[34,-198],[48,-138],[2,-132]])peach(a,b,10);
-  // засечка растёт по мере рубки
-  const cut=1-hp/maxHp();
-  if(cut>0){x.fillStyle="#f0cf9a";x.beginPath();x.moveTo(-23,-52);x.lineTo(-23+30*cut,-38);x.lineTo(-23,-24);x.fill()}
+  x.restore();
+}
+function foe(t){
+  const f=battle.foe,k=f.boss?1.35:1;
+  x.save();x.translate(258+(battle.turn===0&&!battle.end?-shake*14:shake*8),300);x.scale(k,f.hp>0?k*(1+Math.sin(t*4)*.04):.15);
+  const c=["#7bbf52","#5aa9d6","#b07ad6","#d9774f"][(s.stage-1)%4];
+  ball(0,-42,45,c);box(-45,-42,90,42,c,12);
+  ball(-22,-50,7,"#1d1b12");ball(2,-50,7,"#1d1b12");box(-24,-30,30,7,"#1d1b12",3);
+  if(f.boss){x.fillStyle="#ffd84a";x.beginPath();x.moveTo(-24,-80);x.lineTo(-24,-106);x.lineTo(-10,-92);x.lineTo(0,-112);x.lineTo(10,-92);x.lineTo(24,-106);x.lineTo(24,-80);x.fill()}
   x.restore();
 }
 function hero(t){
   const bob=swing>=1?Math.sin(t*3)*2:0;
   x.save();x.translate(150,300);
-  box(-22,-34,15,34,"#4a3526");box(6,-34,15,34,"#4a3526");
+  const boot=s.gear.boots?RAR[s.gear.boots.q][1]:"#4a3526";
+  box(-22,-34,15,34,"#4a3526");box(6,-34,15,34,"#4a3526");box(-23,-10,19,10,boot);box(5,-10,19,10,boot);
   x.translate(0,bob);
-  box(-28,-90,56,62,"#c8473f",14);box(-28,-48,56,10,"#3d2c20");
+  const coat=s.gear.coat?RAR[s.gear.coat.q][1]:"#c8473f";
+  box(-28,-90,56,62,coat,14);box(-28,-48,56,10,"#3d2c20");
   ball(0,-114,27,"#f2c09a");
   ball(9,-118,3.5,"#2b1b12");ball(22,-118,3,"#2b1b12");
   box(-6,-106,34,14,"#7a4a2a",8);
-  const lv=s.hat;
+  const lv=s.gear.hat?Math.min(4,s.gear.hat.q+1):0;
   if(lv===1){box(-36,-140,72,9,"#e8c766");box(-20,-156,40,20,"#e8c766",9)}
   else if(lv===2){box(-26,-148,52,18,"#3f6fb5",10);box(6,-136,32,7,"#2f558c")}
   else if(lv===3){box(-28,-152,56,24,"#f2b632",14);box(-34,-133,68,7,"#d99a18")}
@@ -147,10 +219,10 @@ function hero(t){
   else if(p<1)a=1.8-2.3*((p-.6)/.4);
   x.translate(8,-72);x.rotate(a);
   box(-4,-64,8,70,"#9a6a3c");
-  const head=["#9b6b55","#b9c0c6","#dbe6ee","#ffd34d","#8fe8ff"][s.axe];
+  const head=(s.gear.axe?RAR[s.gear.axe.q][1]:"#9b6b55");
   x.fillStyle=head;x.beginPath();x.moveTo(2,-66);x.quadraticCurveTo(38,-74,32,-42);x.lineTo(3,-50);x.fill();
-  const glove=["#f2c09a","#cbb79a","#9c6234","#5d4030","#7b4fc4"][s.gloves];
-  x.rotate(-a);box(-14,-6,20,12,"#c8473f",6);ball(Math.sin(a)*18,-Math.cos(a)*18,8,glove);
+  const glove=(s.gear.gloves?RAR[s.gear.gloves.q][1]:"#f2c09a");
+  x.rotate(-a);box(-14,-6,20,12,coat,6);ball(Math.sin(a)*18,-Math.cos(a)*18,8,glove);
   x.restore();
 }
 function frame(now){
@@ -159,12 +231,12 @@ function frame(now){
   if(swing<1){
     swing=Math.min(1,swing+dt/.32);
     if(!hit&&swing>=.55){hit=true;impact()}
-    if(swing>=1&&queued){queued=false;chop()}
   }
   shake=Math.max(0,shake-dt*4);
-  if(fall>0){fall+=dt*1.3;if(fall>=1){fall=0;grow=.05;hp=maxHp()}}
-  else if(grow<1)grow=Math.min(1,grow+dt*1.8);
-
+  if(battle){
+    if(battle.end){battle.end-=dt;if(battle.end<=0){battle=null;hud()}}
+    else if((battle.wait-=dt)<=0){battle.wait=.45;strike()}
+  }else if(auto&&!s.pending&&swing>=1&&(autoWait-=dt)<=0){autoWait=.25;chop()}
   const {k,ox,oy}=view();
   const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#79c4e8");sky.addColorStop(1,"#ffe3bd");
   x.fillStyle=sky;x.fillRect(0,0,W,H);
@@ -172,10 +244,11 @@ function frame(now){
   ball(52,58,24,"#fff2a8");
   ball(40,420,170,"#8fbf6a");ball(330,430,160,"#7cae5c");
   box(-600,298,1560,400,"#5f9440",0);box(-600,298,1560,9,"#79b252",0);
-  tree(t);hero(t);
-  // полоска прочности дерева
-  box(195,316,120,14,"#2b2119",7);
-  if(hp>0)box(197,318,116*hp/maxHp(),10,"#f28c5b",5);
+  battle?foe(t):tree(t);hero(t);
+  if(battle){
+    const bar=(px,v,c)=>{box(px,316,110,14,"#2b2119",7);if(v>0)box(px+2,318,106*v,10,c,5)};
+    bar(95,battle.hp/battle.me.hp,"#6fcf5f");bar(215,battle.foe.hp/battle.foe.max,"#ff4f5e");
+  }
   bits=bits.filter(b=>(b.life-=dt)>0);
   for(const b of bits){
     b.vy+=420*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
@@ -185,11 +258,12 @@ function frame(now){
   texts=texts.filter(f=>(f.life-=dt)>0);
   x.font="800 20px system-ui,sans-serif";x.textAlign="center";x.lineWidth=4;x.strokeStyle="#2b2119";
   for(const f of texts){f.y-=40*dt;x.strokeText(f.t,f.x,f.y);x.fillStyle=f.c;x.fillText(f.t,f.x,f.y)}
-  if(s.felled===0&&hp===maxHp()){x.strokeText("Нажимай, чтобы рубить!",180,40);x.fillStyle="#fff";x.fillText("Нажимай, чтобы рубить!",180,40)}
+  if(s.chops===0&&!battle){x.strokeText("Нажми на дерево: 1 удар = 1 🍑",180,40);x.fillStyle="#fff";x.fillText("Нажми на дерево: 1 удар = 1 🍑",180,40)}
   x.restore();
   requestAnimationFrame(frame);
 }
-shop();resize();requestAnimationFrame(frame);
+setInterval(()=>{if(!battle){hud();save()}},1000);
+hud();showDrop();resize();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
