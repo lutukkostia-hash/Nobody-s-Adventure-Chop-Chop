@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Персиковый лесоруб</title>
-<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 10 редкостей, улучшение дерева до 20 уровня, авторубка с наборами фильтров, прорывы и бои.">
+<meta name="claude:search" content="Мобильная idle-RPG про енота-лесоруба. Каждый удар по дереву тратит персик и даёт вещь: её надевают или разбирают на опыт и камни. 12 слотов экипировки, 10 редкостей, улучшение дерева до 20 уровня, авторубка с наборами фильтров, прорывы, главы с боссами и разбор боёв.">
 <style>
 :root{--bg:#17231f;--panel:#22332c;--cell:#2e4239;--line:#4a6156;--text:#fdf6e3;--dim:#b5c7bb;--main:#ff9a62;--ink:#33160a}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -28,17 +28,18 @@ button:focus-visible{outline:3px solid #fff}
   #powerBtn,#menu{padding:0 12px;min-height:44px;min-width:44px}
   #scene{position:relative;flex:1;min-height:170px}
   canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #fx{position:absolute;top:8px;right:8px;display:none;gap:4px}
   #mul,#sets{position:absolute;bottom:6px;display:none;gap:4px}
   #mul{right:8px}#sets{left:8px}
-  #mul button,#sets button{min-width:44px;min-height:44px;padding:0;background:#17231fcc;border:2px solid transparent}
-  #mul .on,#sets .on{border-color:var(--main)}
+  #mul button,#sets button,#fx button{min-width:44px;min-height:44px;padding:0;background:#17231fcc;border:2px solid transparent}
+  #mul .on,#sets .on,#fx .on{border-color:var(--main)}
   </style>
   <header>
     <div class="top"><span id="who"></span><div><button id="powerBtn"></button><button id="menu" aria-label="Настройки">☰</button></div></div>
     <div id="xpbar"><div id="xpfill"></div></div>
     <div class="top res"><span id="rPeach"></span><span id="rStone"></span><span id="rWater"></span></div>
   </header>
-  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="sets"></div><div id="mul"></div></div>
+  <div id="scene"><canvas id="c" aria-label="Дерево: нажми, чтобы рубить"></canvas><div id="fx"></div><div id="sets"></div><div id="mul"></div></div>
   <style>
   #panel{background:var(--panel);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   #slots{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
@@ -80,6 +81,9 @@ button:focus-visible{outline:3px solid #fff}
 textarea{width:100%;height:74px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--text);padding:8px;font:16px/1.3 ui-monospace,monospace;user-select:text;-webkit-user-select:text;resize:none}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.tabs button{font-size:12px;padding:6px 4px;border:2px solid transparent}.tabs .on{border-color:var(--main);background:#54402f}
 .step{display:flex;align-items:center;gap:8px;margin:4px 0 8px}.step b{flex:1;text-align:center;font-size:15px}.step button{width:52px;font-size:20px;padding:0}
+summary{min-height:44px;display:flex;align-items:center;color:var(--dim);font-size:14px;cursor:pointer;text-decoration:underline}
+.dots{display:flex;gap:4px;margin:8px 0}.dots i{flex:1;height:8px;border-radius:4px;background:var(--cell)}.dots .d{background:#8fd46a}.dots .c{background:var(--main)}.dots i:last-child{flex:1.6}
+.tip{background:var(--cell);border-left:5px solid #ffd34d;border-radius:8px;padding:9px;margin-top:10px;font-size:14px}
 .danger{background:#a3352f}
 .delta{text-align:center;font-weight:800;font-size:18px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
@@ -109,6 +113,21 @@ const TREE_UP=[[45,10],[90,30],[170,60],[335,180],[650,300],[1270,600],[2475,900
 const TREE_LOOK=[5,10,15,20]; // уровни, на которых меняется облик
 const FSETS=[["📈","Рост мощи"],["★","Моя сборка"],["💠","Только редкое"]];
 const FDEF=[{q:0,at:[],fav:false,better:true,keep:0},{q:3,at:[],fav:true,better:true,keep:0},{q:5,at:[],fav:false,better:true,keep:0}];
+// Бой. Числа подобраны так, что 30% любого свойства при равной мощи дают 75–85% побед
+const FIGHT={rounds:15,power:1.4,spread:.2,good:.2,goodX:1.6,graze:.2,grazeX:.5,aglGraze:.3,aglMax:.15,shield:.4,critX:1.5,comboX:.4,comboNext:.6,counterX:.5,vampX:.6,dodgeX:.55,stunSafe:5};
+const RES_STEP=3,RES_MAX=45,SKIP_X=1.5;
+const CH=10; // боёв в главе
+const RULES={heal:["Лечится","Каждые 3 раунда возвращает 8% здоровья. Нужен большой урон."],mirror:["Отражает","Возвращает тебе 20% твоего урона. Нужны здоровье и вампиризм."],rage:["Ярость","Ниже половины здоровья бьёт в 1,4 раза сильнее. Береги здоровье к концу боя."]};
+const RULE_N={healEvery:3,heal:.08,mirror:.2,rageAt:.5,rage:1.4};
+const BOSSES=[["heal",11,"Старый Корень"],["mirror",12,"Зеркальная черепаха"],["rage",13,"Бурый Рёв"]];
+// глава: [название, небо сверху, небо снизу, светило, дальние горы, ближние, земля, трава, частицы, враги]
+const BIOMES=[["Грибной луг","#5fa9c9","#fbe2b4","#fff4c2","#8db8a4","#6fa283","#4c8a50","#74b364","",[[0,"Гриб-задира"],[1,"Злой пенёк"]]],
+["Рыжий лес","#d98e5a","#ffe3b0","#fff0c0","#c98a5a","#a8643e","#8a5a34","#c98a3e","leaf",[[2,"Жук-рогач"],[5,"Лист-кусака"]]],
+["Тихое болото","#4f7f78","#c9d8a0","#eef5c0","#5f8a78","#47705f","#3a5f4a","#6a9a58","fly",[[3,"Болотный огонёк"],[6,"Жаба-ворчун"]]],
+["Снежный перевал","#7fa6cf","#eef6ff","#ffffff","#a9c1dc","#d3e2f2","#e6eff8","#ffffff","snow",[[7,"Снежный ком"],[8,"Ледышка"]]],
+["Звёздная поляна","#1f2350","#5a4a8a","#f4f0ff","#34386e","#2a2d5a","#2c3a5a","#4f6a94","star",[[9,"Ночная мышь"],[10,"Звёздный слизень"]]]];
+const chapOf=n=>Math.floor((n-1)/CH),biomeOf=n=>BIOMES[chapOf(n)%BIOMES.length];
+const chapName=n=>{const c=chapOf(n),k=Math.floor(c/BIOMES.length);return biomeOf(n)[0]+(k?" "+(k+1):"")};
 const KEEP=[0,10,25,50,100,200,300,500];
 const CAP_BASE=100,CAP_RANK=50,CAP_MAX=600,REGEN=12000,WATER_MS=300000;
 
@@ -150,6 +169,9 @@ function clean(d){
   o.sets=FDEF.map((z,n)=>{const f=isObj(old[n])?old[n]:z,y=(v,def)=>typeof v==="boolean"?v:def;return{q:inum(f.q,z.q,0,RAR.length-1),at:keys(f.at),fav:y(f.fav,z.fav),better:y(f.better,z.better),keep:KEEP.includes(f.keep)?f.keep:0}});
   o.fi=inum(d.fi,0,0,FSETS.length-1);
   o.fav=keys(d.fav).slice(0,FAV_MAX);o.favSeen=d.favSeen===true;
+  o.res={};let left=o.rank;
+  for(const k of AK){const n=Math.min(left,inum(isObj(d.res)?d.res[k]:0,0,0,RES_MAX/RES_STEP));o.res[k]=n;left-=n}
+  o.spd=inum(d.spd,1,1,2);
   o.best=inum(d.best,Math.max(-1,...Object.values(o.gear).map(rankOf)),-1,RAR.length+3);
   o.mul=inum(d.mul,o.rank>=5?3:o.rank>=3?2:1,1,3);
   return o;
@@ -190,7 +212,7 @@ const unlockedAuto=()=>s.rank>=1;
 
 function heroStats(gear=s.gear){
   const o={atk:8+s.lvl*2,hp:80+s.lvl*14,def:2+s.lvl,agl:5+s.lvl,p:{},r:{}};
-  for(const k of AK){o.p[k]=0;o.r[k]=0}
+  for(const k of AK){o.p[k]=0;o.r[k]=s.res[k]*RES_STEP}
   for(const i of Object.values(gear)){
     if(!i)continue;
     o.atk+=i.atk;o.hp+=i.hp;o.def+=i.def;o.agl+=i.agl;
@@ -201,6 +223,7 @@ function heroStats(gear=s.gear){
   for(const k of AK)o.p[k]=Math.min(75,Math.round(o.p[k]*10)/10);
   return o;
 }
+const resLeft=()=>Math.min(s.rank,6*RES_MAX/RES_STEP)-AK.reduce((a,k)=>a+s.res[k],0);
 const powerOf=o=>Math.round((o.atk*4+o.hp*.5+o.def*4+o.agl*2)*(1+AK.reduce((a,k)=>a+o.p[k],0)/220));
 const power=()=>powerOf(heroStats());
 const gain=i=>powerOf(heroStats({...s.gear,[i.slot]:i}))-power();
@@ -266,53 +289,96 @@ const clock=ms=>{const t=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(t/3600),m=M
 
 /* ===== БОЙ ===== */
 function enemy(n,guard){
-  const l=n*.75+.6,g=Math.min(.42+n*.052,4+n*.02)*(guard?1.12:n%10===0?1.2:1);
+  const boss=!guard&&n%CH===0,l=n*.75+.6,g=Math.min(.42+n*.052,4+n*.02)*(guard?1.12:boss?1.04:1);
   const o={atk:8+l*2+g*(14+l*7.5),hp:90+l*14+g*(120+l*56),def:2+l+g*(8+l*3.4),agl:5+l+g*(7+l*3.6),p:{},r:{}};
   for(const k of ["atk","hp","def","agl"])o[k]=Math.round(o[k]);
   AK.forEach((k,i)=>{o.p[k]=i===n%6?Math.min(45,8+Math.round(n*.45)):0;o.r[k]=i===(n*5+2)%6?Math.min(40,5+Math.round(n*.5)):0});
-  o.name=guard?"Страж прорыва":(n%10===0?"Вожак: ":"")+["Гриб-задира","Злой пенёк","Жук-рогач","Болотный огонёк"][n%4];
-  o.kind=guard?4:n%4;o.boss=guard||n%10===0;
+  o.boss=guard||boss;o.stage=n;o.guard=!!guard;
+  if(guard){o.name="Страж прорыва";o.kind=4}
+  else if(boss)[o.rule,o.kind,o.name]=BOSSES[chapOf(n)%BOSSES.length];
+  else [o.kind,o.name]=biomeOf(n)[9][n%2];
   return o;
 }
-// Бой идёт по событиям: экран показывает их по одному, а проверка баланса прогоняет разом
+// Бой идёт по событиям: экран показывает их по одному, а пропуск и советы прогоняют разом
 function* duel(A,B){
-  const F=[A,B].map(o=>({...o,max:o.hp,stun:false,safe:false}));
-  const real=(i,k)=>Math.max(0,F[i].p[k]-F[1-i].r[k]);
-  const roll=(i,k,m=1)=>Math.random()*100<real(i,k)*m;
-  const ev=(i,text,o={})=>({i,text,hp:[F[0].hp/F[0].max,F[1].hp/F[1].max],...o});
-  function* hit(i,chain,isCounter){
-    const a=F[i],d=F[1-i];
-    if(roll(1-i,"dodge"))yield ev(i,"Мимо",{miss:true});
-    else{
-      const crit=roll(i,"crit"),dmg=Math.max(1,Math.round(Math.max(a.atk*.15,a.atk-d.def)*(crit?1.8:1)*rand(.9,1.1)));
-      d.hp=Math.max(0,d.hp-dmg);
-      a.hp=Math.min(a.max,a.hp+dmg*real(i,"vamp")/100);
-      yield ev(i,(crit?"Крит ":isCounter?"Ответ ":chain?"Серия ":"")+"-"+num(dmg),{crit});
-      if(d.hp<=0)return;
-      if(!d.stun&&!d.safe&&roll(i,"stun")){d.stun=true;yield ev(i,"Оглушён!",{note:true})}
-      if(!isCounter&&!d.stun&&roll(1-i,"counter")){yield* hit(1-i,0,true);if(a.hp<=0)return}
-    }
-    if(!isCounter&&chain<5&&roll(i,"combo",Math.pow(.75,chain)))yield* hit(i,chain+1,false);
+  const f=FIGHT,F=[A,B].map(o=>({...o,max:o.hp,stun:false,safe:0,shield:1,dealt:0,cnt:Object.fromEntries(AK.map(k=>[k,0]))}));
+  const fire=(i,k,m=1)=>{const ok=Math.random()*100<Math.max(0,F[i].p[k]-F[1-i].r[k])*m;if(ok)F[i].cnt[k]++;return ok};
+  const ev=(on,text,o={})=>({on,text,hp:F.map(v=>Math.max(0,v.hp/v.max)),...o}); // on — над кем показать
+  const end=(win,round,limit=false)=>({win,round,limit,dealt:F.map(v=>Math.round(v.dealt)),cnt:F.map(v=>v.cnt),left:F.map(v=>Math.max(0,v.hp/v.max))});
+  const quick=i=>Math.min(f.aglMax,Math.max(0,F[1-i].agl/F[i].agl-1)*f.aglGraze); // ловкий чаще уводит удар вскользь
+  function* hit(i,part,chain,isCounter){
+    const a=F[i],d=F[1-i],u=Math.random();
+    const good=u<f.good,graze=!good&&u<f.good+f.graze+quick(i),dodge=fire(1-i,"dodge"),crit=fire(i,"crit");
+    const rage=a.rule==="rage"&&a.hp<a.max*RULE_N.rageAt?RULE_N.rage:1;
+    const x=(good?f.goodX:graze?f.grazeX:1)*(dodge?f.dodgeX:1)*(crit?f.critX:1)*part*rage*d.shield*f.power;
+    const dmg=Math.max(1,Math.round(Math.max(a.atk*.15,a.atk-d.def)*x*rand(1-f.spread,1+f.spread)));
+    a.dealt+=Math.min(d.hp,dmg);d.hp-=dmg;
+    yield ev(1-i,(isCounter?"Ответ ":chain?"Серия ":"")+(crit?"Крит ":dodge?"Уклон ":good?"Точно ":graze?"Вскользь ":"")+"-"+num(dmg),{by:i,crit:crit||good,soft:dodge||graze});
+    if(d.hp<=0)return;
+    if(fire(i,"vamp")){const h=Math.min(a.max-a.hp,dmg*f.vampX);a.hp+=h;if(h>=1)yield ev(i,"+"+num(Math.round(h)),{heal:true})}
+    if(d.rule==="mirror"){const m=Math.max(1,Math.round(dmg*RULE_N.mirror));d.dealt+=Math.min(a.hp,m);a.hp-=m;yield ev(i,"Отражено -"+num(m),{soft:true});if(a.hp<=0)return}
+    if(!isCounter&&!d.stun&&!d.safe&&fire(i,"stun")){d.stun=true;yield ev(1-i,"Оглушение!",{note:true})}
+    if(!isCounter&&!d.stun&&fire(1-i,"counter")){yield* hit(1-i,f.counterX,0,true);if(a.hp<=0||d.hp<=0)return}
+    if(!isCounter&&chain<4&&fire(i,"combo",Math.pow(f.comboNext,chain)))yield* hit(i,f.comboX,chain+1,false);
   }
   const order=A.agl>=B.agl?[0,1]:[1,0];
-  for(let round=1;round<=15;round++)for(const i of order){
-    if(F[i].stun){F[i].stun=false;F[i].safe=true;continue}
-    yield* hit(i,0,false);
-    F[i].safe=false;
-    if(F[1].hp<=0)return true;
-    if(F[0].hp<=0)return false;
+  F[order[1]].shield=1-f.shield;
+  yield ev(order[1],"Щит на 1-й раунд",{note:true});
+  for(let round=1;round<=f.rounds;round++){
+    for(const i of order){
+      if(F[i].stun){F[i].stun=false;F[i].safe=f.stunSafe;continue}
+      if(F[i].safe)F[i].safe--;
+      yield* hit(i,1,0,false);
+      if(F[1].hp<=0&&F[0].hp>0)return end(true,round);
+      if(F[0].hp<=0)return end(false,round);
+    }
+    F[0].shield=F[1].shield=1;
+    if(F[1].rule==="heal"&&round%RULE_N.healEvery===0){const h=Math.min(F[1].max-F[1].hp,F[1].max*RULE_N.heal);F[1].hp+=h;if(h>=1)yield ev(1,"+"+num(Math.round(h)),{heal:true})}
   }
-  return false;
+  return end(F[0].hp/F[0].max>=F[1].hp/F[1].max,f.rounds,true); // время вышло: решает доля здоровья
+}
+function fightOut(a,b){const g=duel(a,b);let v;while(!(v=g.next()).done);return v.value}
+const winRate=(a,b,n=160)=>{let w=0;for(let i=0;i<n;i++)w+=fightOut(a,b).win;return w/n*100};
+// Совет: пробуем убрать каждую возможную причину и смотрим, что сильнее всего меняет исход
+function advise(me,e,res){
+  const pm=powerOf(me),pe=powerOf(e),base=winRate(me,e),copy=o=>({...o,p:{...o.p},r:{...o.r}}),list=[];
+  const add=(id,a,b,text)=>list.push({id,up:winRate(a,b)-base,text});
+  for(const k of AK){
+    if(e.p[k]){const a=copy(me);a.r[k]+=e.p[k];add("trick",a,e,`Враг побеждает приёмом «${ATTR[k]}» (${e.p[k]}%). Подними стойкость к нему или вернись с большей мощью.`)}
+    if(e.r[k]&&me.p[k]>=5){const b=copy(e);b.r[k]=0;add("resist",me,b,`Враг стоек к твоему свойству «${ATTR[k]}» (−${e.r[k]}%). Надень вещи с другим свойством.`)}
+  }
+  if(e.agl>me.agl){const a=copy(me);a.agl=Math.round(e.agl*1.05);add("agl",a,e,`Враг бьёт первым и уводит твои удары вскользь: ловкость ${num(me.agl)} против ${num(e.agl)}. Нужны сапоги и шарф с ловкостью.`)}
+  if(e.rule){const b=copy(e);b.rule="";add("rule",me,b,`Босс берёт особым правилом «${RULES[e.rule][0]}». ${RULES[e.rule][1]}`)}
+  list.sort((a,b)=>b.up-a.up);
+  if(list.length&&list[0].up>=12)return list[0];
+  if(pe>pm*1.05)return{id:"power",text:`Враг сильнее: мощь ${num(pe)} против ${num(pm)}. Поруби дерево и надень вещи получше.`};
+  const a=copy(me),h=copy(me);a.atk*=1.08;h.hp*=1.08;h.def*=1.08;
+  if(res&&res.left[1]<.15&&res.left[0]<=0)return{id:"luck",text:"Не хватило чуть-чуть: у врага осталось "+Math.max(1,Math.round(res.left[1]*100))+"% здоровья. Попробуй ещё раз."};
+  return winRate(a,e)>winRate(h,e)?{id:"atk",text:"Не хватает урона. Ищи атаку: топор, кольцо, перчатки."}:{id:"hp",text:"Не хватает живучести. Ищи здоровье и защиту: куртка, щит, рюкзак."};
+}
+function winTip(res){
+  const n=s.stage;
+  if(n%CH===0){const b=enemy(n);return`Дальше босс «${b.name}». ${RULES[b.rule][1]}`}
+  if(res.left[0]<.25)return"Победа впритык. Перед следующим боем лучше усилиться.";
+  const k=AK.slice().sort((a,b)=>res.cnt[0][b]-res.cnt[0][a])[0];
+  return res.cnt[0][k]?`Чаще всего сработало «${ATTR[k]}»: ×${res.cnt[0][k]}.`:"Боевые свойства не сработали. Они есть у вещей от «Отличной» и выше.";
 }
 function reward(guard){
   if(guard){
     const m=multiMax();s.rank++;s.peaches+=40;s.water+=2;levelUp();
-    if(multiMax()>m)msg="Открыта рубка ×"+multiMax()+": выбери справа над кнопкой";
-    return"Новый ранг! +40🍑 +2💧";
+    return{text:"+40🍑 +2💧",extra:["Новый ранг: "+RANKS[Math.min(s.rank,RANKS.length-1)],"Предел уровня: "+cap(),multiMax()>m?"Открыта рубка ×"+multiMax():""].filter(Boolean)};
   }
-  const n=s.stage++,p=5+Math.min(10,Math.floor(n/8))+(n%10===0?15:0),st=12+n*5,w=n%10===0?2:n%5===0?1:0;
+  const n=s.stage++,p=5+Math.min(10,Math.floor(n/8)),st=12+n*5,w=n%CH===5?1:0;
   s.peaches+=p;s.stones+=st;s.water+=w;
-  return`+${p}🍑 +${st}💎${w?" +"+w+"💧":""}`;
+  const o={text:`+${p}🍑 +${num(st)}💎${w?" +"+w+"💧":""}`};
+  if(n%CH===0){ // сундук за главу: ресурсы и лучшая вещь из шести
+    const cs=40+n*8;s.peaches+=15;s.stones+=cs;s.water+=2;
+    let best=makeItem();for(let i=0;i<5;i++){const v=makeItem();if(rankOf(v)>rankOf(best))best=v}
+    if(rankOf(best)>s.best){best.rec=true;s.best=rankOf(best)}
+    s.queue.push(best);
+    o.chest=`+15🍑 +${num(cs)}💎 +2💧 и вещь: ${SLOTS.find(a=>a[0]===best.slot)[1]} <b style="color:${RAR[best.q][1]}">${rankName(rankOf(best))}</b>`;
+  }
+  return o;
 }
 
 /* ===== ЭКРАН ===== */
@@ -328,7 +394,9 @@ function hud(){
   html("sets",FSETS.map(([ic,nm],n)=>`<button data-f="${n}" class="${n===s.fi?"on":""}" aria-label="Фильтр: ${nm}">${ic}</button>`).join(""));
   $("mul").style.display=multiMax()>1&&!battle?"flex":"none";
   html("mul",[1,2,3].slice(0,multiMax()).map(n=>`<button data-m="${n}" class="${n===multi()?"on":""}" aria-label="Рубить по ${n}">×${n}</button>`).join(""));
-  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  html("hint",msg||(maxed()?(s.xp>=storeXp()?"Запас опыта полон! Победи стража":"Предел уровня: опыт копится до прорыва"):s.chops<1?"Один удар = один персик = одна вещь":resLeft()>0?"Есть очки стойкости: нажми ⚔️ вверху":!s.favSeen&&Object.values(s.gear).some(i=>Object.keys(i.at).length)?"Нажми ⚔️ вверху и выбери любимые свойства":s.peaches<peachCap()?"Следующий персик через "+clock(REGEN-(Date.now()-s.t)):"До следующего уровня: "+(needXp()-s.xp)+" опыта"));
+  $("fx").style.display=battle?"flex":"none";
+  if(battle)html("fx",[1,2].map(n=>`<button data-s="${n}" class="${s.spd===n?"on":""}" aria-label="Скорость ${n}">×${n}</button>`).join("")+(battle.skip?`<button data-s="0" aria-label="Пропустить бой">⏭</button>`:""));
   html("chop","🪓 Рубить<br><small>"+multi()+" 🍑</small>");
   html("auto",unlockedAuto()?(auto?"⏸ Стоп":"▶ Авто"):"🔒 Авто");
   html("tree",(s.up?"⏳ "+clock(s.up-Date.now()):"🌳 Ур. "+s.tree)+(treeReady()?" ⬆️":""));
@@ -410,17 +478,62 @@ function showReport(){
 function showStats(){
   const o=heroStats();
   s.favSeen=true;
-  show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><p>★ Любимые свойства, до двух. Вещи с ними отмечены звездой:</p><div class="chips">${AK.map(k=>`<button data-a="fav:${k}" class="${s.fav.includes(k)?"on":""}">${s.fav.includes(k)?"★ ":""}${ATTR[k]}</button>`).join("")}</div><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${pct(o.p[k])}</td></tr>`).join("")}</table>
-  <p><b>Серия</b>: ещё удар в тот же ход. <b>Крит</b>: урон ×1,8. <b>Оглушение</b>: враг пропускает ход. <b>Уклонение</b>: удар мимо. <b>Контрудар</b>: ответ на удар. <b>Вампиризм</b>: лечение от урона. Ловкость решает, кто бьёт первым.</p>
+  show("stats",`<h2>⚔️ Мощь ${num(powerOf(o))}</h2><p>★ Любимые свойства, до двух. Вещи с ними отмечены звездой:</p><div class="chips">${AK.map(k=>`<button data-a="fav:${k}" class="${s.fav.includes(k)?"on":""}">${s.fav.includes(k)?"★ ":""}${ATTR[k]}</button>`).join("")}</div><table>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(o[k])}</td></tr>`).join("")}</table><table><tr><th>Свойство</th><th>Шанс</th><th>Стойкость</th></tr>${AK.map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${pct(o.p[k])}</td><td>${o.r[k]}%</td></tr>`).join("")}</table>
+  ${resLeft()>0?`<div class="row"><button data-a="res" class="main">Выбрать стойкость: ${resLeft()}</button></div>`:""}
+  <details><summary>Что значат свойства</summary><p><b>Серия</b>: ещё один лёгкий удар. <b>Крит</b>: урон ×1,5. <b>Оглушение</b>: враг пропускает ход. <b>Уклонение</b>: удар почти вдвое слабее. <b>Контрудар</b>: ответ вполсилы. <b>Вампиризм</b>: лечит на 60% нанесённого урона. <b>Стойкость</b> вычитается из шанса врага. <b>Ловкость</b>: кто бьёт первым и чаще уходит вскользь.</p></details>
   <div class="row"><button data-a="close" class="main">Закрыть</button></div>`);
 }
 function showEnemy(){
-  const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard),a=AK.find(k=>e.p[k]),r=AK.find(k=>e.r[k]),pw=powerOf(e),me=power();
-  show("enemy",`<h2>${guard?"🔥 Прорыв: ранг «"+RANKS[Math.min(s.rank+1,RANKS.length-1)]+"»":"⚔️ Бой "+s.stage}</h2><p>${e.name}</p>
-  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Мощь</td><td class="${me>=pw?"up":"down"}">${num(me)}</td><td>${num(pw)}</td></tr>${BASE.map(([k,n])=>`<tr><td>${n}</td><td>${num(heroStats()[k])}</td><td>${num(e[k])}</td></tr>`).join("")}</table>
-  <p>Приём врага: <b class="at">${ATTR[a]} ${e.p[a]}%</b></p><p>Стойкость врага: <b class="at">${ATTR[r]} −${e.r[r]}%</b> от твоего шанса</p>
-  ${guard?`<p>Победа поднимет предел уровня до ${(s.rank+1)*10}${s.rank===0?" и откроет авторубку":s.rank===2?" и двойную рубку":s.rank===4?" и тройную рубку":""}.</p>`:""}
-  <div class="row"><button data-a="close">Назад</button><button data-a="go" class="main">В бой</button></div>`);
+  const guard=maxed(),n=guard?guardStage():s.stage,e=enemy(n,guard),me=heroStats(),a=AK.find(k=>e.p[k]),r=AK.find(k=>e.r[k]),pw=powerOf(e),mp=powerOf(me);
+  show("enemy",`<h2>${guard?"🔥 Прорыв: ранг «"+RANKS[Math.min(s.rank+1,RANKS.length-1)]+"»":"⚔️ Глава "+(chapOf(n)+1)+". "+chapName(n)}</h2>
+  ${guard?"":`<div class="dots" aria-label="Бой ${(n-1)%CH+1} из ${CH}">${Array.from({length:CH},(_,i)=>`<i class="${i<(n-1)%CH?"d":i===(n-1)%CH?"c":""}"></i>`).join("")}</div>`}
+  <p>${guard?"":"Бой "+((n-1)%CH+1)+" из "+CH+": "}${e.rule?"👑 ":""}${e.name}</p>
+  ${e.rule?`<div class="warn">${RULES[e.rule][0]}. ${RULES[e.rule][1]}</div>`:""}
+  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Мощь</td><td class="${mp>=pw?"up":"down"}">${num(mp)}</td><td>${num(pw)}</td></tr>${BASE.map(([k,t])=>`<tr><td>${t}${k==="agl"?" (первый: "+(me.agl>=e.agl?"ты":"враг")+")":""}</td><td>${num(me[k])}</td><td>${num(e[k])}</td></tr>`).join("")}</table>
+  <p>Приём врага: <b class="at">${ATTR[a]} ${e.p[a]}%</b>${me.r[a]?", твоя стойкость −"+me.r[a]+"%":""}</p><p>Стойкость врага: <b class="at">${ATTR[r]} −${e.r[r]}%</b> от твоего шанса</p>
+  ${guard?`<p>Победа поднимет предел уровня до ${(s.rank+1)*10}${s.rank===0?" и откроет авторубку":s.rank===2?" и двойную рубку":s.rank===4?" и тройную рубку":""}.</p>`:n%CH===0?"<p>🎁 За победу: сундук главы с вещью.</p>":""}
+  <div class="row"><button data-a="close">Назад</button>${mp>=pw*SKIP_X?'<button data-a="skip">⏭ Пропустить</button>':""}<button data-a="go" class="main">В бой</button></div>`);
+}
+const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
+function startFight(skip){
+  const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard),me=heroStats();
+  close();msg="";run=null;
+  battle={g:duel(me,e),me,e,guard,hp:[1,1],wait:.5,end:0,lunge:[0,0],skip:powerOf(me)>=powerOf(e)*SKIP_X};
+  if(skip)skipFight();
+  hud();
+}
+function skipFight(){
+  if(!battle||!battle.skip||battle.end)return;
+  let v;while(!(v=battle.g.next()).done)battle.hp=v.value.hp;
+  finishBattle(v.value,true);
+}
+function finishBattle(res,fast){
+  const b=battle;b.res=res;b.end=fast?.01:1;
+  if(res.win){b.hp[1]=0;b.gain=reward(b.guard);say(180,80,"Победа!","#b9ff8a")}
+  else say(180,80,res.limit?"Время вышло":"Поражение","#ff8f85");
+  save();
+}
+function stepBattle(){
+  const b=battle,r=b.g.next();
+  if(r.done){finishBattle(r.value);return}
+  const v=r.value;b.hp=v.hp;
+  if(v.by!==undefined){b.lunge[v.by]=1;shake=v.soft?.4:1}
+  const tx=v.on===1?258:112;for(const f of texts)if(Math.abs(f.x-tx)<40)f.y-=20; // прежние надписи поднимаются, чтобы не слипались
+  say(tx+rand(-8,8),150,v.text,v.heal?"#9dff8a":v.crit?"#ffe27a":v.note||v.soft?"#a9e6ff":"#fff");
+}
+function showAfter(b){
+  const v=b.res,g=b.gain,tip=v.win?(b.guard?"Выбери стойкость и расти дальше.":winTip(v)):advise(b.me,b.e,v).text,pc=x=>Math.round(x*100)+"%";
+  const rows=AK.filter(k=>v.cnt[0][k]||v.cnt[1][k]).map(k=>`<tr class="at"><td>${ATTR[k]}</td><td>${v.cnt[0][k]||"—"}</td><td>${v.cnt[1][k]||"—"}</td></tr>`).join("");
+  show("after",`<h2 class="${v.win?"up":"down"}">${v.win?"Победа!":"Поражение"}</h2><p>${b.e.name}, раундов: ${v.round}${v.limit?". Время вышло, решила доля здоровья":""}</p>
+  ${g?`<div class="delta">${g.text}</div>`:""}${g&&g.extra?`<p style="text-align:center">${g.extra.join(" · ")}</p>`:""}${g&&g.chest?`<div class="warn good">🎁 Сундук главы: ${g.chest}</div>`:""}
+  <table><tr><th></th><th>Ты</th><th>Враг</th></tr><tr><td>Нанесено урона</td><td>${num(v.dealt[0])}</td><td>${num(v.dealt[1])}</td></tr><tr><td>Осталось здоровья</td><td>${pc(v.left[0])}</td><td>${pc(v.left[1])}</td></tr>${rows?`<tr><th>Сработало, раз</th><th></th><th></th></tr>${rows}`:""}</table>
+  <div class="tip">💡 ${tip}</div>
+  <div class="row"><button data-a="close" class="${v.win&&!b.guard?"":"main"}">Хорошо</button>${b.guard&&v.win?"":`<button data-a="next" class="${v.win?"main":""}">${v.win?"Дальше":"Ещё раз"}</button>`}</div>`);
+  if(b.guard&&v.win)later=showRes;
+}
+function showRes(){
+  const n=resLeft();if(n<=0){close();return}
+  show("res",`<h2>🛡️ Стойкость</h2><p>Осталось выбрать: <b>${n}</b>. Каждое очко снижает шанс вражеского свойства на ${RES_STEP}%, не больше ${RES_MAX}%. Выбор навсегда.</p><table>${AK.map(k=>`<tr><td>${ATTR[k]}</td><td>${s.res[k]*RES_STEP}%</td><td><button data-a="res:${k}" ${s.res[k]*RES_STEP>=RES_MAX?"disabled":""}>+${RES_STEP}%</button></td></tr>`).join("")}</table><div class="row"><button data-a="close">Позже</button></div>`);
 }
 let shownSlot="";
 function showSlot(id){
@@ -452,32 +565,15 @@ async function pasteCode(){
   const mine=s;s=incoming;const pw=power();s=mine;
   show("import",`<h2>Загрузить этот прогресс?</h2><table><tr><th></th><th>Сейчас</th><th>Из кода</th></tr><tr><td>Уровень</td><td>${s.lvl}</td><td>${incoming.lvl}</td></tr><tr><td>Мощь</td><td>${num(power())}</td><td>${num(pw)}</td></tr><tr><td>Дерево</td><td>${s.tree}</td><td>${incoming.tree}</td></tr><tr><td>Бой</td><td>${s.stage}</td><td>${incoming.stage}</td></tr></table><p>Текущий прогресс на этом телефоне заменится.</p><div class="row"><button data-a="menu">Отмена</button><button data-a="load" class="main">Загрузить</button></div>`);
 }
-const guardStage=()=>s.rank===0?4:Math.round(cap()*1.25);
-function startFight(){
-  const guard=maxed(),e=enemy(guard?guardStage():s.stage,guard);
-  close();msg="";run=null;
-  battle={g:duel(heroStats(),e),e,guard,hp:[1,1],wait:.6,end:0,lunge:[0,0]};hud();
-}
-function stepBattle(){
-  const b=battle,r=b.g.next();
-  if(r.done){
-    b.end=1.5;b.won=r.value;
-    if(b.won){b.hp[1]=0;say(180,70,"Победа!","#b9ff8a");say(180,95,reward(b.guard),"#fff")}
-    else{say(180,70,"Поражение","#ff8f85");msg="Собери вещи получше и попробуй снова"}
-    save();return;
-  }
-  const v=r.value;b.hp=v.hp;
-  if(!v.note)b.lunge[v.i]=1;
-  if(!v.note&&!v.miss)shake=1;
-  say((v.i===0?258:112)+rand(-14,14),v.note?130:150,v.text,v.crit?"#ffe27a":v.note||v.miss?"#a9e6ff":"#fff");
-}
-
 $("card").addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b||b.disabled)return;
   const a=b.dataset.a;
   if(a==="junk"||a==="wear")resolve(a==="wear");
   else if(a==="close")close();
-  else if(a==="go")startFight();
+  else if(a==="go"||a==="skip")startFight(a==="skip");
+  else if(a==="next"){close();later=showEnemy}
+  else if(a==="res")showRes();
+  else if(a.startsWith("res:")){const k=a.slice(4);if(resLeft()>0&&s.res[k]*RES_STEP<RES_MAX){s.res[k]++;save();showRes();hud()}}
   else if(a==="lock"){const i=s.gear[shownSlot];if(i){if(i.lock)delete i.lock;else i.lock=true;save();showSlot(shownSlot);hud()}}
   else if(a.startsWith("fav:")){const k=a.slice(4);s.fav=s.fav.includes(k)?s.fav.filter(v=>v!==k):[...s.fav,k].slice(-FAV_MAX);save();showStats();hud()}
   else if(a==="copy")copyCode();
@@ -509,6 +605,7 @@ $("tree").onclick=()=>afterSwing(showTree);
 $("filter").onclick=()=>afterSwing(showFilter);
 $("powerBtn").onclick=()=>afterSwing(showStats);
 $("fight").onclick=()=>afterSwing(showEnemy);
+$("fx").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(!b||!battle)return;const n=+b.dataset.s;if(n){s.spd=n;save();hud()}else skipFight()});
 $("menu").onclick=()=>afterSwing(()=>{resetStep=0;showMenu()});
 $("mul").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b){s.mul=+b.dataset.m;save();hud()}});
 $("chop").onclick=e=>{if(e.detail===0)chop()}; // клавиатура; касание обрабатывает press
@@ -646,8 +743,17 @@ function drawEnemy(t){
   else if(e.kind===1){poly("#7a5136",-32,0,-26,-56,24,-56,32,0);oval(-1,-56,25,8,"#d9ae78");oval(-1,-56,14,4,"#b98652");poly("#7a5136",26,-36,46,-52,42,-40,28,-24);eyes(-34)}
   else if(e.kind===2){oval(4,-26,36,26,"#3f5f9e");box(3,-52,3,50,"#2b4270",0);poly("#26304a",-28,-34,-54,-62,-42,-60,-20,-44);eyes(-28)}
   else if(e.kind===3){const y=-44+Math.sin(t*3)*5;ball(0,y,34,"#6fe3c133");ball(0,y,25,"#58cfae");poly("#58cfae",-20,y-12,0,y-50,18,y-12);eyes(y+2)}
+  else if(e.kind===5){poly("#d9772f",0,-84,36,-46,20,-4,-20,-4,-36,-46);poly("#f0a04a",0,-74,18,-44,0,-10,-18,-44);box(-1,-96,3,20,"#7a4a26",1);eyes(-46);poly("#fff",-14,-26,-9,-18,-4,-26,1,-18,6,-26)}
+  else if(e.kind===6){oval(0,-24,38,25,"#5f9a4a");ball(-18,-46,12,"#5f9a4a");ball(16,-46,12,"#5f9a4a");oval(0,-14,26,13,"#cfe3a0");oval(-28,-4,14,6,"#4a7f3a");oval(28,-4,14,6,"#4a7f3a");eyes(-46);box(-18,-24,34,3,"#2d4a22",2)}
+  else if(e.kind===7){ball(0,-30,31,"#f4faff");ball(8,-24,22,"#dcebf8");ball(-30,-22,9,"#eaf4fd");ball(30,-22,9,"#eaf4fd");poly("#f2914a",-6,-28,-28,-23,-6,-20);eyes(-40)}
+  else if(e.kind===8){poly("#8fd0f0",-26,0,-32,-40,-8,-88,14,-60,32,-34,24,0);poly("#c9ecfb",-14,-6,-18,-40,-6,-74,4,-40,2,-6);eyes(-36,"#1f4f7a")}
+  else if(e.kind===9){const y=-52+Math.sin(t*5)*5,w=Math.sin(t*12)*12;poly("#4b3f86",-14,y,-56,y-22-w,-46,y+6,-30,y+4,-16,y+16);poly("#4b3f86",14,y,56,y-22-w,46,y+6,30,y+4,16,y+16);ball(0,y,23,"#6a5bb5");poly("#6a5bb5",-18,y-12,-14,y-38,-3,y-20);poly("#6a5bb5",18,y-12,14,y-38,3,y-20);eyes(y-2);poly("#fff",-8,y+9,-5,y+17,-2,y+9)}
+  else if(e.kind===10){oval(0,-16,42,17,"#7f6fd0");ball(-14,-34,18,"#9a8cea");box(-24,-64,3,20,"#9a8cea",1);box(-8,-64,3,20,"#9a8cea",1);ball(-22,-65,5,"#ffe88a");ball(-6,-65,5,"#ffe88a");for(let i=0;i<4;i++)ball(4+i*10,-20-(i%2)*7,2.5,"#ffe88a");x.save();x.translate(-7,4);x.scale(.8,.8);eyes(-44);x.restore()}
+  else if(e.kind===11){poly("#5d4630",-36,0,-26,-78,26,-78,38,0,18,-10,0,0,-18,-10);poly("#5d4630",-26,-56,-56,-78,-50,-62,-26,-40);poly("#5d4630",26,-56,56,-82,52,-64,28,-40);for(const [a,b,r] of [[-24,-88,17],[0,-98,21],[24,-88,17]])ball(a,b,r,"#4f8f4a");ball(0,-96,12,"#6fb562");eyes(-52,"#2f8a3a");box(-16,-32,28,6,"#33241a",3)}
+  else if(e.kind===12){oval(6,-30,42,32,"#4f8fae");for(const [a,b] of [[-14,-40],[10,-50],[32,-36],[6,-24]])poly("#bfeefb",a-11,b,a,b-12,a+11,b,a,b+12);oval(-36,-26,17,14,"#8bbf7a");box(-22,-10,14,12,"#79aa69",4);box(22,-10,14,12,"#79aa69",4);x.save();x.translate(-33,2);x.scale(.7,.7);eyes(-42);x.restore()}
+  else if(e.kind===13){const a=battle.hp[1]<.5;box(-34,-66,68,66,"#7a5230",24);ball(-22,-78,11,"#7a5230");ball(22,-78,11,"#7a5230");ball(0,-62,29,"#8d6038");oval(-4,-50,15,11,"#d9b48a");ball(-6,-55,4.5,"#2b1b12");box(-44,-46,15,34,"#6a4526",7);box(30,-46,15,34,"#6a4526",7);eyes(-68,a?"#ff2a1a":"#1a1a1a");if(a)for(let i=0;i<3;i++)poly("#ff6a3a",-20+i*18,-92,-14+i*18,-108-Math.sin(t*12+i)*6,-8+i*18,-92)}
   else{box(-34,-70,68,70,"#6d7f73",20);box(-46,-48,16,38,"#5b6b61",8);box(30,-48,16,38,"#5b6b61",8);oval(0,-70,30,9,"#5fae57");eyes(-46);box(-14,-28,26,6,"#2b3530",3)}
-  if(e.boss&&e.kind!==4)poly("#ffd34d",-18,-82,-20,-102,-8,-92,0,-106,8,-92,20,-102,18,-82);
+  if(e.rule){const y=e.kind===11?-32:e.kind===12?20:-4;poly("#ffd34d",-18,-82+y,-20,-102+y,-8,-92+y,0,-106+y,8,-92+y,20,-102+y,18,-82+y)}
   x.restore();
 }
 function frame(now){
@@ -659,25 +765,32 @@ function frame(now){
   }
   shake=Math.max(0,shake-dt*4);glow=Math.max(0,glow-dt);
   if(battle){
-    battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4));
-    if(battle.end){if((battle.end-=dt)<=0){battle=null;hud()}}
-    else if((battle.wait-=dt)<=0){battle.wait=.42;stepBattle()}
+    battle.lunge=battle.lunge.map(v=>Math.max(0,v-dt*3.4*s.spd));
+    if(battle.end){if((battle.end-=dt)<=0){const b=battle;battle=null;hud();showAfter(b)}}
+    else if((battle.wait-=dt*s.spd)<=0){battle.wait=.42;stepBattle()}
   }else if(swing>=1&&!drops.length){
-    if(s.queue.length){if(!open)showItem()}
+    if(open&&open!=="item"&&(s.queue.length||later)){} // ждём, пока закроют окно
+    else if(s.queue.length){if(!open)showItem()}
     else if(reportDue&&!auto){if(!open)showReport()}
     else if(later){const f=later;later=null;f()}
     else if(holding()&&!open&&!auto)chop();
     else if(auto&&!open&&(autoWait-=dt)<=0){autoWait=.1;chop()}
   }
   const k=Math.min(W/360,H/290),ox=(W-360*k)/2,oy=H-290*k;
-  const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#5fa9c9");sky.addColorStop(1,"#fbe2b4");
+  const bm=battle&&!battle.guard?biomeOf(battle.e.stage):BIOMES[0];
+  const sky=x.createLinearGradient(0,0,0,H);sky.addColorStop(0,bm[1]);sky.addColorStop(1,bm[2]);
   x.fillStyle=sky;x.fillRect(0,0,W,H);
   x.save();x.translate(ox,oy);x.scale(k,k);
-  ball(60,60,22,"#fff4c2");
-  poly("#8db8a4",-300,250,-60,130,40,200,130,120,250,210,360,140,660,250);
-  poly("#6fa283",-300,250,-20,190,90,225,200,180,330,225,660,190,660,250);
-  box(-600,246,1560,400,"#4c8a50",0);box(-600,246,1560,6,"#74b364",0);
-  for(let i=-8;i<30;i++)poly("#74b364",i*26,249,i*26+3,240,i*26+6,249);
+  if(bm[8]==="star")for(let i=0;i<34;i++){x.globalAlpha=.45+Math.sin(t*2+i)*.4;ball((i*97)%560-100,(i*53)%190-60,1.6,"#fff")}
+  x.globalAlpha=1;
+  ball(60,60,22,bm[3]);
+  poly(bm[4],-300,250,-60,130,40,200,130,120,250,210,360,140,660,250);
+  poly(bm[5],-300,250,-20,190,90,225,200,180,330,225,660,190,660,250);
+  box(-600,246,1560,400,bm[6],0);box(-600,246,1560,6,bm[7],0);
+  for(let i=-8;i<30;i++)poly(bm[7],i*26,249,i*26+3,240,i*26+6,249);
+  if(bm[8]==="snow"||bm[8]==="leaf")for(let i=0;i<22;i++){const u=(t*(.1+i%5*.02)+i*.37)%1,a=(i*71)%520-80+Math.sin(t+i)*14,b=-60+u*310;bm[8]==="snow"?ball(a,b,2.4,"#fff"):oval(a,b,4.5,2.4,i%2?"#e0803a":"#f2b84a",t*2+i)}
+  if(bm[8]==="fly")for(let i=0;i<12;i++){x.globalAlpha=.4+Math.sin(t*3+i*2)*.4;ball((i*67)%420-30+Math.sin(t*.7+i)*20,150+(i*31)%90,2.6,"#e8ff8a")}
+  x.globalAlpha=1;
   if(battle)drawEnemy(t);else drawTree(t);
   drawHero(t);
   if(battle){
